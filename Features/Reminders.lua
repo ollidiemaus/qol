@@ -19,7 +19,8 @@ local Options = ns.Options
 -- The weapon buff presets read the hands' weapon enchant information instead, and apply only while
 -- the hand holds a weapon and the main hand no fishing pole.
 -- The Hide reminders checkboxes (CONDITIONS) hide every reminder while the character rests, fights,
--- rides, is dead or on a flight path, and the experience reminders at maximum level.
+-- rides, is dead or on a flight path, or is in no group, and the experience reminders at maximum
+-- level. All but combat and maximum level are the shared ones of Core/HideConditions.lua.
 -- Updates come from the player's UNIT_AURA, combat starting and ending (the data turns secret and
 -- readable again, with no event of its own), weapon buffs and equipment changing (while a weapon
 -- buff preset is on), the ticked conditions' events, spells learned, the options and the player's
@@ -75,22 +76,15 @@ local PERMANENT = 1 -- Enum.ItemEnchantType.Permanent: the weapon's enchantment,
 -- UnitLevel only after the event.
 local levelReached = 0
 
+local shared = ns.HideConditions
 local CONDITIONS = {
-    { key = "reminderHideResting", text = "REMINDER_HIDE_RESTING", events = { "PLAYER_UPDATE_RESTING" },
-        holds = function() return IsResting() == true end },
+    shared.With("resting", { key = "reminderHideResting", text = "REMINDER_HIDE_RESTING" }),
     -- Combat starting and ending refresh the row anyway (the buff data turns secret and back).
     { key = "reminderHideCombat", text = "REMINDER_HIDE_COMBAT", events = {},
         holds = function() return InCombatLockdown() == true end },
-    { key = "reminderHideMounted", text = "REMINDER_HIDE_MOUNTED", events = { "PLAYER_MOUNT_DISPLAY_CHANGED" },
-        holds = function() return IsMounted() == true end },
-    -- Releasing the spirit fires PLAYER_ALIVE, still a ghost; PLAYER_UNGHOST ends it. A flight path
-    -- takes the character's control and gives it back on landing; UnitOnTaxi may turn true only
-    -- after PLAYER_CONTROL_LOST, so UPDATE_BONUS_ACTIONBAR, on which the game's own early-landing
-    -- button asks it, asks again.
-    { key = "reminderHideDeadOrFlying", text = "REMINDER_HIDE_DEAD_OR_FLYING",
-        events = { "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
-            "UPDATE_BONUS_ACTIONBAR" },
-        holds = function() return UnitIsDeadOrGhost("player") == true or UnitOnTaxi("player") == true end },
+    shared.With("mounted", { key = "reminderHideMounted", text = "REMINDER_HIDE_MOUNTED" }),
+    shared.With("deadOrFlying", { key = "reminderHideDeadOrFlying", text = "REMINDER_HIDE_DEAD_OR_FLYING" }),
+    shared.With("solo", { key = "reminderHideSolo", text = "REMINDER_HIDE_SOLO" }),
     { key = "reminderHideMaxLevel", text = "REMINDER_HIDE_MAX_LEVEL", events = { "PLAYER_LEVEL_UP" },
         experience = true,
         holds = function()

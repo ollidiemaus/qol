@@ -135,9 +135,12 @@ local function tableRows(page, index)
     return rows
 end
 
--- The top of a table's line, by its name.
-local function lineTop(page, name)
-    for _, line in ipairs(page.tables[1].lines) do
+-- The Cooldown Manager page's tables: Hide rows first, then the reminders.
+local HIDE_ROWS, REMINDERS = 1, 2
+
+-- The top of a table's line (the first table's, or the index-th), by its name.
+local function lineTop(page, name, index)
+    for _, line in ipairs(page.tables[index or 1].lines) do
         if line.label:GetText() == name then return -line.frame:PointFor("TOPLEFT")[5] end
     end
     error("no line " .. name)
@@ -354,18 +357,18 @@ describe("settings pages", function()
         T.eq(switch.kind, "checkbox")
         T.eq(switch.text:GetText(), "Show reminders")
         T.falsy(switch.get(), "off by default")
-        T.same(tableRows(page), { "Reminder | On | ", "Well Fed | checkbox | -", "Well-Rested | checkbox | -",
+        T.same(tableRows(page, REMINDERS), { "Reminder | On | ", "Well Fed | checkbox | -", "Well-Rested | checkbox | -",
             "Camp Benefits | checkbox | -", "Main Hand Weapon Buff | checkbox | -",
             "Off Hand Weapon Buff | checkbox | -", "Drag a spell here from your spellbook | - | -" })
         show(page)
         local icons = {}
-        for index = 1, 4 do icons[index] = page.tables[1].lines[index].icon.texture end
+        for index = 1, 4 do icons[index] = page.tables[REMINDERS].lines[index].icon.texture end
         T.same(icons, { 136000, 136001, 136002, 135274 }, "the main hand's: the sword in it")
         local wellFed = control(ns, "reminderWellFed")
         T.falsy(wellFed.get(), "off by default")
         wellFed.widget:Click()
         T.truthy(ns.Options:Get("reminderWellFed"))
-        T.truthy(lineTop(page, "Well Fed") > 0)
+        T.truthy(lineTop(page, "Well Fed", REMINDERS) > 0)
     end)
 
     it("has a Hide reminders section beside Reminders, a box per condition", function()
@@ -373,15 +376,44 @@ describe("settings pages", function()
         T.same(headers(pages(ns).cooldownManager, "right"), { "Hide reminders" })
         local seen = {}
         for _, key in ipairs({ "reminderHideResting", "reminderHideCombat", "reminderHideMounted",
-            "reminderHideDeadOrFlying", "reminderHideMaxLevel" }) do
+            "reminderHideDeadOrFlying", "reminderHideSolo", "reminderHideMaxLevel" }) do
             local c = control(ns, key)
             T.eq(c.kind, "checkbox")
             T.eq(c.column, "right")
             seen[#seen + 1] = c.text:GetText() .. (c.get() and " (on)" or "")
         end
         T.same(seen, { "While resting", "In combat", "While mounted", "While dead or on a flight path (on)",
-            "Experience reminders at maximum level (on)" })
+            "While solo", "Experience reminders at maximum level (on)" })
         T.truthy(control(ns, "reminderHideMaxLevel").tooltip:find("Well-Rested", 1, true))
+        T.truthy(control(ns, "reminderHideSolo").tooltip:find("party or raid", 1, true))
+    end)
+
+    it("has a Hide rows table on top, a line per hide condition and a column per row", function()
+        local ns = start(nil, true)
+        local page = pages(ns).cooldownManager
+        T.eq(-page.tables[HIDE_ROWS].frame:PointFor("TOPLEFT")[5], ns.SettingsPage.TOP, "first on the page")
+        T.same(tableRows(page, HIDE_ROWS), { "Hide rows | Essential | Utility | Buffs | Bars",
+            "While resting | checkbox | checkbox | checkbox | checkbox",
+            "While mounted | checkbox | checkbox | checkbox | checkbox",
+            "While dead or on a flight path | checkbox | checkbox | checkbox | checkbox",
+            "While solo | checkbox | checkbox | checkbox | checkbox" })
+        local hideRows = page.tables[HIDE_ROWS]
+        T.truthy(hideRows.lines[4].tooltip:find("party or raid", 1, true), "a line's tooltip says when it holds")
+        local tips = {}
+        for index = 2, 5 do
+            hideRows.captions[index]:GetParent():RunScript("OnEnter")
+            tips[#tips + 1] = GameTooltip.lines[2].text
+        end
+        T.same(tips, { "Essential Cooldowns", "Utilities", "Tracked Buffs", "Tracked Bars" })
+
+        local c = control(ns, "cooldownHideBuffsMounted")
+        T.eq(c.kind, "checkbox")
+        T.falsy(c.get(), "off by default")
+        c.widget:Click()
+        T.eq(ns.Options:Get("cooldownHideBuffsMounted"), true)
+        T.eq(ns.Options:Get("cooldownHideBuffsResting"), false, "only that box")
+        T.truthy(control(ns, "cooldownHideEssentialSolo"))
+        T.truthy(control(ns, "cooldownHideBarsDeadOrFlying"))
     end)
 
     -- The Cooldown Manager page with the presets' and Thorns' and Mark of the Wild's spell data, for
@@ -411,7 +443,7 @@ describe("settings pages", function()
 
     -- The line of a reminder of the player's own, by its name.
     local function ownLine(page, name)
-        for _, line in ipairs(page.tables[1].lines) do
+        for _, line in ipairs(page.tables[REMINDERS].lines) do
             if line.frame:IsShown() and line.label:GetText() == name then return line end
         end
         return nil
@@ -432,22 +464,22 @@ describe("settings pages", function()
     it("adds a line for a spell dropped on the reminders, once, and nothing for anything else", function()
         local _, page = remindersPage()
         local state = Stubs.state()
-        local drop = page.tables[1].lines[6]
+        local drop = page.tables[REMINDERS].lines[6]
         T.truthy(drop.tooltip:find("buffs on your character", 1, true))
         state.cursorInfo = { "spell", 1, "spell", THORNS_1, THORNS_1 }
         drop.frame:RunScript("OnReceiveDrag")
-        T.same(tableRows(page), rowsWith("Thorns | checkbox | remove"))
+        T.same(tableRows(page, REMINDERS), rowsWith("Thorns | checkbox | remove"))
         T.eq(ownLine(page, "Thorns").icon.texture, 136104)
         T.eq(state.cursorInfo, nil)
         state.cursorInfo = { "spell", 1, "spell", THORNS_3, THORNS_3 }
-        page.tables[1].frame:RunScript("OnReceiveDrag")
+        page.tables[REMINDERS].frame:RunScript("OnReceiveDrag")
         state.cursorInfo = { "item", 4540, "item:4540" }
         ownLine(page, "Thorns").frame:RunScript("OnReceiveDrag")
-        T.same(tableRows(page), rowsWith("Thorns | checkbox | remove"), "a duplicate and an item add nothing")
+        T.same(tableRows(page, REMINDERS), rowsWith("Thorns | checkbox | remove"), "a duplicate and an item add nothing")
         T.same(state.cursorInfo, { "item", 4540, "item:4540" }, "the item stays on the cursor")
         state.cursorInfo = { "spell", 1, "spell", MARK, MARK }
         drop.frame:RunScript("OnMouseUp", "LeftButton")
-        T.same(tableRows(page), rowsWith("Thorns | checkbox | remove", "Mark of the Wild | checkbox | remove"),
+        T.same(tableRows(page, REMINDERS), rowsWith("Thorns | checkbox | remove", "Mark of the Wild | checkbox | remove"),
             "in the order added")
     end)
 
@@ -459,7 +491,7 @@ describe("settings pages", function()
         T.same(QoLDB.reminders[1], { spell = THORNS_3, on = false })
         T.falsy(thorns.cells[2].widget:GetChecked())
         thorns.cells[3].widget:Click()
-        T.same(tableRows(page), rowsWith("Mark of the Wild | checkbox | remove"))
+        T.same(tableRows(page, REMINDERS), rowsWith("Mark of the Wild | checkbox | remove"))
         T.same(QoLDB.reminders, { { spell = MARK, on = true } })
         T.truthy(ownLine(page, "Mark of the Wild").cells[2].widget:GetChecked(), "the line below moved up, its own state")
     end)
@@ -478,7 +510,7 @@ describe("settings pages", function()
         T.falsy(mark.icon:IsDesaturated())
         T.truthy(mark.cells[2].widget:IsEnabled())
         mark.cells[3].widget:Click()
-        T.same(tableRows(page), rowsWith())
+        T.same(tableRows(page, REMINDERS), rowsWith())
     end)
 
     -- A button row on a page, by its name.
@@ -494,9 +526,9 @@ describe("settings pages", function()
         local state = Stubs.state()
         for _, spell in ipairs({ THORNS_1, MARK }) do
             state.cursorInfo = { "spell", 1, "spell", spell, spell }
-            page.tables[1].frame:RunScript("OnReceiveDrag")
+            page.tables[REMINDERS].frame:RunScript("OnReceiveDrag")
         end
-        local tableTop = page.tables[1].top
+        local tableTop = page.tables[REMINDERS].top
         local rows = { buttonRow(page, "Reminder row"), buttonRow(page, "Reminder row position") }
         for _, key in ipairs({ "reminders", "reminderIconSize", "reminderHideResting", "reminderHideCombat",
             "reminderHideMounted", "reminderHideDeadOrFlying", "reminderHideMaxLevel" }) do
@@ -868,11 +900,11 @@ describe("settings pages", function()
         T.eq(c.text:GetText(), "Symbolränder ausblenden")
         T.truthy(c.tooltip:find("Verfolgte Stärkungseffekte", 1, true))
         T.eq(control(ns, "reminders").text:GetText(), "Erinnerungen anzeigen")
-        T.same(tableRows(pages(ns).cooldownManager), { "Erinnerung | An | ", "Satt | checkbox | -",
+        T.same(tableRows(pages(ns).cooldownManager, REMINDERS), { "Erinnerung | An | ", "Satt | checkbox | -",
             "Gut erholt | checkbox | -", "Lagervorteile | checkbox | -", "Waffenbuff Waffenhand | checkbox | -",
             "Waffenbuff Schildhand | checkbox | -",
             "Zieht einen Zauber aus Eurem Zauberbuch hierher | - | -" }, "without the client's names, the presets' own")
-        local drop = pages(ns).cooldownManager.tables[1].lines[6]
+        local drop = pages(ns).cooldownManager.tables[REMINDERS].lines[6]
         T.truthy(drop.tooltip:find("Stärkungseffekte auf Eurem Charakter", 1, true))
     end)
 

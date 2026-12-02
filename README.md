@@ -298,6 +298,23 @@ debuff and the out-of-range tint. Off by default; untick it and the borders are 
 A tracked buff whose icon shows all the time isn't QoL's doing: that is the game's own Edit Mode
 setting "Hide When Inactive" on the buff row being off.
 
+**Hide rows:** the table at the top of the page hides a row while you are in a state where you don't
+need it. Each line is a condition, and each column one of the four rows: **Essential** (Essential
+Cooldowns), **Utility** (Utilities), **Buffs** (Tracked Buffs) and **Bars** (Tracked Bars). Tick a
+box and that row turns see-through while the condition holds, and comes back the moment it ends, in
+combat too:
+
+- **While resting**, in an inn or a city.
+- **While mounted**.
+- **While dead or on a flight path**.
+- **While solo**, in no party or raid of any kind or size.
+
+A row with several boxes ticked hides while any of them holds. All boxes are off by default. Edit
+Mode's own visibility setting for a row still comes first: a row set to Hidden stays hidden, and one
+set to In combat shows only in combat and hides further for your ticks. While Edit Mode or the game's
+Cooldown Manager settings are open, every row shows, so you can set them up while mounted or resting.
+A hidden icon may still show its tooltip when you hover where it is.
+
 **Reminders:** an icon for a buff your character is missing, gone once you have it. Turn on **Show
 reminders** and pick the presets you want in the table below it (all off by default):
 
@@ -336,13 +353,16 @@ anywhere. Press **Lock**, or close the settings window, to fix it there; the pla
 your characters, after a reload too, and stays put whatever your screen. **Reset** next to
 **Reminder row position** puts it back, and **Icon size** sets how big the icons are.
 
-On the right, the **Hide reminders** boxes say when the reminders stay away:
+On the right, the **Hide reminders** boxes say when the reminders stay away (apart from the Hide
+rows table: hiding a row doesn't hide the reminders):
 
 - **While resting**, in an inn or a city (off by default).
 - **In combat** (off). Left off, a buff that runs out mid-fight shows its reminder whenever the game
   lets addons see your buffs; for now WoW Forever hides them in every fight anyway.
 - **While mounted** (off).
 - **While dead or on a flight path** (on), when you can't put a buff up anyway.
+- **While solo** (off), in no party or raid of any kind or size, so buffs for others such as Arcane
+  Intellect remind you only when there's a group to buff.
 - **Experience reminders at maximum level** (on): only Well-Rested, once your character can't gain
   experience any more. The other reminders still show.
 

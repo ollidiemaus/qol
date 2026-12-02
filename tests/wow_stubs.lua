@@ -651,8 +651,24 @@ end
 
 -- A frame of the game's that fails the spec when the addon writes a field on it.
 local function readOnly(raw, what)
-    local frame = setmetatable({}, {
-        __index = raw,
+    local frame
+    -- Widget methods (SetAlpha, Hide) keep their state in the game's C side, not in the frame's Lua
+    -- table: called on the frame, they act on the frame under it.
+    local methods = setmetatable({}, { __mode = "k" })
+    frame = setmetatable({}, {
+        __index = function(_, key)
+            local value = raw[key]
+            if type(value) ~= "function" then return value end
+            local method = methods[value]
+            if not method then
+                method = function(self, ...)
+                    if self == frame then self = raw end
+                    return value(self, ...)
+                end
+                methods[value] = method
+            end
+            return method
+        end,
         __newindex = function(_, key) error("the addon wrote " .. what .. " field " .. tostring(key)) end,
     })
     state.rawFrames[frame] = raw
@@ -739,6 +755,16 @@ function Stubs.NewCooldownManager(count)
         row.RefreshLayout()
         _G[info.name] = readOnly(row, "Cooldown Manager row")
     end
+    -- The game's Cooldown Manager settings window, closed (Stubs.ShowCooldownSettings opens it).
+    local settings = newRegion("Frame", _G.UIParent)
+    settings:Hide()
+    _G.CooldownViewerSettings = readOnly(settings, "Cooldown Manager settings")
+end
+
+-- The game's Cooldown Manager settings window opens (true) or closes, and tells EventRegistry.
+function Stubs.ShowCooldownSettings(shown)
+    state.rawFrames[_G.CooldownViewerSettings]:SetShown(shown)
+    Stubs.TriggerRegistry(shown and "CooldownViewerSettings.OnShow" or "CooldownViewerSettings.OnHide")
 end
 
 -- The row (its global name) rebuilds with `count` icons, as after a change in the game's Cooldown

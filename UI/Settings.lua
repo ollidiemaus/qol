@@ -322,9 +322,10 @@ local function buildActionBars(page)
     end
 end
 
--- Cooldown Manager page (Forever): how the game's Cooldown Manager looks, then the reminders: their
+-- Cooldown Manager page (Forever): the Hide rows table (a box per hide condition and row of the game's
+-- Cooldown Manager), how the game's Cooldown Manager looks, then the reminders: their
 -- switch, the reminder row's icon size, its Unlock (Lock while unlocked) and Reset position buttons;
--- beside them, on the right, the Hide reminders checkboxes. Below both, a table with a line per preset,
+-- beside Look and them, on the right, the Hide reminders checkboxes. Below both, a table with a line per preset,
 -- its icon and name as the client gives them, then a line per reminder of the player's own (greyed out
 -- where the character doesn't know the spell, with an X), and last a line saying to drop a spell on the
 -- table, which adds one. The own lines are made as the list grows and reused, each showing the list's
@@ -337,11 +338,30 @@ local COUNTDOWN_MIN_SIZE, COUNTDOWN_MAX_SIZE = 6, 24 -- their countdown numbers'
 local function pixels(value) return L.PIXELS:format(value) end
 
 local function buildCooldownManager(page)
+    -- Hide rows, on top: a line per hide condition, a column per row of the game's Cooldown Manager.
+    -- Its names' caption is its title: a header of its own wouldn't leave the page room.
+    local CooldownManager = ns.CooldownManager
+    local columns = { { caption = L.SECTION_HIDE_ROWS } }
+    for _, row in ipairs(CooldownManager.HIDE_ROWS) do
+        local caption = "COOLDOWN_ROW_" .. row.key:upper()
+        columns[#columns + 1] = { caption = L[caption], width = 70, tooltip = L[caption .. "_TIP"] }
+    end
+    local hideRows = page:Table(columns)
+    for _, condition in ipairs(CooldownManager.HIDE_CONDITIONS) do
+        local tip = L[condition.text .. "_TIP"]
+        local cells = {}
+        for index, row in ipairs(CooldownManager.HIDE_ROWS) do
+            cells[index + 1] = { kind = "checkbox", key = CooldownManager.HideKey(row, condition), tooltip = tip }
+        end
+        hideRows:Line(L[condition.text], tip, cells)
+    end
+
     page:Header("left", L.SECTION_LOOK)
     page:Checkbox("left", "hideCooldownManagerBorders", L.HIDE_COOLDOWN_BORDERS, L.HIDE_COOLDOWN_BORDERS_TIP)
+
     if not ns.Reminders.IsAvailable() then return end
     local Reminders = ns.Reminders
-    page:Align()
+    -- Below Look; Hide reminders, on the right, begins beside Look, as it wouldn't fit below it.
     page:Header("left", L.SECTION_REMINDERS)
     page:Checkbox("left", "reminders", L.REMINDERS, L.REMINDERS_TIP)
     -- The row's size and place: Unlock puts it in its mover state until Lock or the window closes.
