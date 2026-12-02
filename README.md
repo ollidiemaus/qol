@@ -300,7 +300,7 @@ setting "Hide When Inactive" on the buff row being off.
 
 **Hide rows:** the table at the top of the page hides a row while you are in a state where you don't
 need it. Each line is a condition, and each column one of the four rows: **Essential** (Essential
-Cooldowns), **Utility** (Utilities), **Buffs** (Tracked Buffs) and **Bars** (Tracked Bars). Tick a
+Cooldowns), **Utility** (Utility Cooldowns), **Buffs** (Tracked Buffs) and **Bars** (Tracked Bars). Tick a
 box and that row turns see-through while the condition holds, and comes back the moment it ends, in
 combat too:
 

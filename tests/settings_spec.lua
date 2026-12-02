@@ -404,7 +404,8 @@ describe("settings pages", function()
             hideRows.captions[index]:GetParent():RunScript("OnEnter")
             tips[#tips + 1] = GameTooltip.lines[2].text
         end
-        T.same(tips, { "Essential Cooldowns", "Utilities", "Tracked Buffs", "Tracked Bars" })
+        T.same(tips, { "Essential Cooldowns", "Utility Cooldowns", "Tracked Buffs", "Tracked Bars" },
+            "the game's own names, as Edit Mode shows them")
 
         local c = control(ns, "cooldownHideBuffsMounted")
         T.eq(c.kind, "checkbox")

@@ -116,13 +116,13 @@ end
 -- Alpha is a widget method on the row; what we changed is kept in a table of ours. A condition's
 -- events, and Edit Mode's and the settings' callbacks, are heard only while one of its boxes is ticked.
 
--- The rows' boxes, in the table's order: the row's global name, and its options' part (with its
--- caption, L.COOLDOWN_ROW_<KEY>, and the game's name for it, L.COOLDOWN_ROW_<KEY>_TIP).
+-- The rows' boxes, in the table's order: the row's global name, its options' part, and its strings
+-- (L.<text>, the column's caption, and _TIP, the game's name for the row should RowName have none).
 local HIDE_ROWS = {
-    { name = "EssentialCooldownViewer", key = "Essential" },
-    { name = "UtilityCooldownViewer", key = "Utility" },
-    { name = "BuffIconCooldownViewer", key = "Buffs" },
-    { name = "BuffBarCooldownViewer", key = "Bars" },
+    { name = "EssentialCooldownViewer", key = "Essential", text = "COOLDOWN_ROW_ESSENTIAL" },
+    { name = "UtilityCooldownViewer", key = "Utility", text = "COOLDOWN_ROW_UTILITY" },
+    { name = "BuffIconCooldownViewer", key = "Buffs", text = "COOLDOWN_ROW_BUFFS" },
+    { name = "BuffBarCooldownViewer", key = "Bars", text = "COOLDOWN_ROW_BARS" },
 }
 CooldownManager.HIDE_ROWS = HIDE_ROWS
 
@@ -137,14 +137,28 @@ local HIDE_CONDITIONS = {
 }
 CooldownManager.HIDE_CONDITIONS = HIDE_CONDITIONS
 
--- The option that hides the row while the condition holds: cooldownHide<Row><Condition>.
-function CooldownManager.HideKey(row, condition)
-    return "cooldownHide" .. row.key .. condition.key
+-- Per row, per condition, the option that hides the row while the condition holds:
+-- cooldownHide<Row><Condition>, built once. hideKeys lists them all, for Options:Watch.
+local keyOf, hideKeys = {}, {}
+for _, row in ipairs(HIDE_ROWS) do
+    keyOf[row] = {}
+    for _, condition in ipairs(HIDE_CONDITIONS) do
+        local key = "cooldownHide" .. row.key .. condition.key
+        keyOf[row][condition] = key
+        hideKeys[#hideKeys + 1] = key
+    end
 end
 
-local hideKeys = {}
-for _, row in ipairs(HIDE_ROWS) do
-    for _, condition in ipairs(HIDE_CONDITIONS) do hideKeys[#hideKeys + 1] = CooldownManager.HideKey(row, condition) end
+function CooldownManager.HideKey(row, condition)
+    return keyOf[row][condition]
+end
+
+-- The game's own name for the row, as Edit Mode shows it (the global its systemNameString names), or
+-- nil before the game has the row.
+function CooldownManager.RowName(row)
+    local frame = _G[row.name]
+    local name = frame and type(frame.systemNameString) == "string" and _G[frame.systemNameString]
+    return type(name) == "string" and name or nil
 end
 
 -- Per row we made see-through (by name): its alpha before.
@@ -153,7 +167,7 @@ local rowAlphas = {}
 -- Whether the game shows every row now, for Edit Mode or its Cooldown Manager settings.
 local function editing()
     local manager, settings = _G.EditModeManagerFrame, _G.CooldownViewerSettings
-    return (manager ~= nil and manager:IsShown()) or (settings ~= nil and settings:IsShown())
+    return (manager ~= nil and manager:IsShown()) or (settings ~= nil and settings:IsVisible())
 end
 
 local function rowHidden(row)
@@ -163,19 +177,22 @@ local function rowHidden(row)
     return false
 end
 
+-- Edit Mode sets a row's alpha too, to its layout's Opacity (UpdateSystemSettingOpacity, whenever a
+-- layout is applied): an alpha other than our 0 is the game's, so it's the one to keep, and to put
+-- back once the row shows again.
 function CooldownManager:ApplyRows()
     local showAll = editing()
     for _, row in ipairs(HIDE_ROWS) do
         local frame = _G[row.name]
         if frame then
-            local before = rowAlphas[row.name]
+            local alpha = frame:GetAlpha()
             if not showAll and rowHidden(row) then
-                if before == nil then
-                    rowAlphas[row.name] = frame:GetAlpha()
+                if rowAlphas[row.name] == nil or alpha ~= 0 then
+                    rowAlphas[row.name] = alpha
                     frame:SetAlpha(0)
                 end
-            elseif before ~= nil then
-                frame:SetAlpha(before)
+            elseif rowAlphas[row.name] ~= nil then
+                if alpha == 0 then frame:SetAlpha(rowAlphas[row.name]) end
                 rowAlphas[row.name] = nil
             end
         end
@@ -202,7 +219,13 @@ end
 local REGISTRY_EVENTS = { "EditMode.Enter", "EditMode.Exit", "CooldownViewerSettings.OnShow",
     "CooldownViewerSettings.OnHide" }
 local registryOwner, registered = {}, false
+-- Edit Mode applying a layout, which sets the rows' alpha to its Opacity: at login and on a layout
+-- change (EDIT_MODE_LAYOUTS_UPDATED), and on a spec change (the player's PLAYER_SPECIALIZATION_CHANGED,
+-- through a unit listener made at Init).
+local layoutEvents = ns.Events:NewGroup({ "EDIT_MODE_LAYOUTS_UPDATED" }, scheduleRows)
+local specListener
 
+-- Hears Edit Mode, the game's settings and layouts (true) or stops.
 local function setRegistry(on)
     if on == registered then return end
     registered = on
@@ -212,6 +235,12 @@ local function setRegistry(on)
         else
             EventRegistry:UnregisterCallback(event, registryOwner)
         end
+    end
+    layoutEvents:SetOn(on)
+    if on then
+        specListener:On("PLAYER_SPECIALIZATION_CHANGED", scheduleRows)
+    else
+        specListener:Off("PLAYER_SPECIALIZATION_CHANGED")
     end
 end
 
@@ -237,6 +266,7 @@ end
 function CooldownManager:Init()
     if not ns.IsForever() then return end
     Options:Watch({ KEY }, schedule)
+    specListener = ns.Events:NewUnitListener("player")
     Options:Watch(hideKeys, updateRows)
     -- Should the game load its Cooldown Manager after us.
     ns.Events:On("ADDON_LOADED", function(_, name)

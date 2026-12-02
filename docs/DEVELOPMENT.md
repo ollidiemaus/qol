@@ -92,8 +92,10 @@ Forever beta. So:
   too, and in Forever's controller interface also away from the game's windows that have the
   controller (see [`dev/settings-window.md`](dev/settings-window.md)).
 - Hide frames by parenting them to `ns.Hider`'s holder instead of `Hide()` plus hooks; Blizzard's
-  own `Show()` calls then change nothing. One exception: Retail's mail icon, made
-  invisible in place (see [`dev/minimap.md`](dev/minimap.md)).
+  own `Show()` calls then change nothing. Two exceptions: Retail's mail icon, made
+  invisible in place (see [`dev/minimap.md`](dev/minimap.md)), and the Cooldown Manager's rows,
+  made see-through with alpha so that Edit Mode's own show and hide stay the game's (see
+  [`dev/bars-and-frames.md`](dev/bars-and-frames.md)).
 - Compare or compute with game values only after `ns.IsUsable(value)` (nil and secret values fail).
 - Register events through `ns.Events:On`; it skips events the client doesn't know.
   `ns.Events:Off(event, handler)` takes a handler away again and unregisters the event once none is
@@ -193,7 +195,8 @@ Forever beta. So:
 - Hiding the Cooldown Manager's rows: `SetAlpha` on the game's four row frames (a widget method;
   the former alpha kept in a table of ours), through `ns.Later` in combat too, and `EventRegistry`
   callbacks for Edit Mode and the game's Cooldown Manager settings opening and closing, under an
-  owner of ours, only while a Hide rows box is ticked. Nothing written, nothing hooked; the game's
+  owner of ours, only while a Hide rows box is ticked; Edit Mode's own Opacity alpha is kept, not
+  fought. Nothing written, nothing hooked; the game's
   own `SetShown` is left alone. See [`dev/bars-and-frames.md`](dev/bars-and-frames.md).
 - Classic Era's health bars, whose color the game doesn't lock: `HookScript("OnValueChanged")` on
   the player, target, target of target, focus and focus target bars, which only schedules the

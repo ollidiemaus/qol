@@ -200,6 +200,39 @@ describe("cooldown manager's hide conditions", function()
         T.same(rowAlphas(), { 1, 1, 0, 1 })
     end)
 
+    -- Edit Mode applies a layout (at login, on a layout or spec change): it sets each row's alpha to
+    -- the layout's Opacity, then says so with event.
+    for _, change in ipairs({ { "EDIT_MODE_LAYOUTS_UPDATED" }, { "PLAYER_SPECIALIZATION_CHANGED", "player" } }) do
+        it("keeps a row hidden when Edit Mode applies its opacity (" .. change[1] .. "), and shows it at that after",
+            function()
+                startGrouped({ cooldownHideEssentialMounted = true })
+                Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+                Stubs.RunTimers()
+                Stubs.state().rawFrames[_G.EssentialCooldownViewer]:SetAlpha(0.8)
+                Stubs.Fire(change[1], change[2])
+                Stubs.RunTimers()
+                T.same(rowAlphas(), { 0, 1, 1, 1 })
+                Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+                Stubs.RunTimers()
+                T.same(rowAlphas(), { 0.8, 1, 1, 1 })
+            end)
+    end
+
+    it("keeps the opacity Edit Mode gave a row while it showed", function()
+        startGrouped({ cooldownHideUtilityMounted = true })
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        Stubs.OpenEditMode()
+        Stubs.NextFrame()
+        Stubs.state().rawFrames[_G.UtilityCooldownViewer]:SetAlpha(0.5) -- its Opacity slider
+        Stubs.CloseEditMode()
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0, 1, 1 })
+        Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0.5, 1, 1 })
+    end)
+
     it("puts back a row's former alpha once its boxes are unticked", function()
         local ns = Stubs.LoadAddon()
         Stubs.NewCooldownManager()

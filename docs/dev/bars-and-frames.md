@@ -55,18 +55,24 @@ Hiding the Cooldown Manager's rows (the Hide rows table, same file) uses the hid
 and its former alpha back, from a table of ours keyed by the row's name, once none does. Alpha, not
 `Hide()` or the hidden holder: the game's own `SetShown` (`CooldownViewerMixin:UpdateShownState`, from
 Edit Mode's visibility setting Always, In combat or Hidden) stays the game's, so a row it hides stays
-hidden and the two settings add up. The game never sets a row's alpha itself, so ours isn't fought
-over. `SetAlpha` is a widget method, nothing is written on the row and nothing is hooked for it; the
+hidden and the two settings add up. Edit Mode does set a row's alpha, to its layout's Opacity
+(`EditModeCooldownViewerSystemMixin:UpdateSystemSettingOpacity`), whenever it applies a layout: at
+login and on a layout change (`EDIT_MODE_LAYOUTS_UPDATED`), on a spec change (the player's
+`PLAYER_SPECIALIZATION_CHANGED`) and in Edit Mode. So those events, heard only while a box is
+ticked, ask for a pass, and the pass takes any alpha other than our 0 as the game's: a hidden row
+with one keeps it as the alpha to put back and goes to 0 again, and a row that shows again keeps
+the game's alpha rather than ours from before. `SetAlpha` is a widget method, nothing is written on the row and nothing is hooked for it; the
 row isn't protected, so the pass runs in combat too (`ns.Later` with `true`), for a dismount or a
 group change mid-fight. The game shows every row while Edit Mode or its Cooldown Manager settings
 are open (`ShouldBeShown`), and so do we: the pass reads `EditModeManagerFrame:IsShown()` and
-`CooldownViewerSettings:IsShown()` (widget reads), and hears them open and close through
+`CooldownViewerSettings:IsVisible()`, as `ShouldBeShown` does (widget reads), and hears them open and close through
 `EventRegistry` (`EditMode.Enter`/`Exit`, `CooldownViewerSettings.OnShow`/`OnHide`) under an owner
 table of ours. A condition's events are heard only while one of its boxes is ticked, the
 `EventRegistry` callbacks only while any box is, so with nothing ticked the feature hears nothing.
 The alpha stays on a row across its rebuilds, as the row frame is the same. Hovering an invisible
 icon may still show its tooltip; turning the mouse off on the game's icons would mean touching them,
-so it's left.
+so it's left. The page's column tooltips are the game's own names for the rows, read from each row's
+`systemNameString` (the global Edit Mode names it by), so they match Edit Mode in every locale.
 
 Reminders (`Features/Reminders.lua`, Forever only; the terms are in the glossary) touch no
 Blizzard frame. The reminder row is a plain frame of ours on `UIParent`, as big as its icons, with

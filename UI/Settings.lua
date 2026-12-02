@@ -325,7 +325,7 @@ end
 -- Cooldown Manager page (Forever): the Hide rows table (a box per hide condition and row of the game's
 -- Cooldown Manager), how the game's Cooldown Manager looks, then the reminders: their
 -- switch, the reminder row's icon size, its Unlock (Lock while unlocked) and Reset position buttons;
--- beside Look and them, on the right, the Hide reminders checkboxes. Below both, a table with a line per preset,
+-- on the right, from Look's height down, the Hide reminders checkboxes. Below both, a table with a line per preset,
 -- its icon and name as the client gives them, then a line per reminder of the player's own (greyed out
 -- where the character doesn't know the spell, with an X), and last a line saying to drop a spell on the
 -- table, which adds one. The own lines are made as the list grows and reused, each showing the list's
@@ -343,8 +343,8 @@ local function buildCooldownManager(page)
     local CooldownManager = ns.CooldownManager
     local columns = { { caption = L.SECTION_HIDE_ROWS } }
     for _, row in ipairs(CooldownManager.HIDE_ROWS) do
-        local caption = "COOLDOWN_ROW_" .. row.key:upper()
-        columns[#columns + 1] = { caption = L[caption], width = 70, tooltip = L[caption .. "_TIP"] }
+        columns[#columns + 1] = { caption = L[row.text], width = 70,
+            tooltip = CooldownManager.RowName(row) or L[row.text .. "_TIP"] }
     end
     local hideRows = page:Table(columns)
     for _, condition in ipairs(CooldownManager.HIDE_CONDITIONS) do
