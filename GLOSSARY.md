@@ -99,6 +99,18 @@ _Avoid_: new mail icon (it shows for older unread mail too), mail indicator
 The higher of the player's home and world latency, shown next to the FPS.
 _Avoid_: latency (alone, as the game has two), lag, ms
 
+### Merchant
+
+**Junk**:
+What QoL sells for the player when they open a merchant: every grey item, and every item on the junk
+list. An item in an equipment set is never junk.
+_Avoid_: greys (that's only part of it), trash, vendor trash
+
+**Junk list**:
+The items the player chose to sell at every merchant as if they were grey, the same on every
+character. An item on it is junk in every copy, whatever its quality.
+_Avoid_: sell list, custom items, vendor list, autosell list
+
 ### Tooltips
 
 **Vendor price**:
