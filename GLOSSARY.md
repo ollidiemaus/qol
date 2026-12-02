@@ -287,6 +287,15 @@ The row of QoL's own that the reminders show in, placed by the player. It isn't 
 Manager.
 _Avoid_: reminder bar, tracker bar
 
+**Hide condition**:
+A state of the character, such as resting, mounted, dead or on a flight path, or solo (in no party
+or raid of any kind), during which the player chose to hide the reminders or a row of the Cooldown
+Manager. Each row and the reminders have their own ticks:
+hiding a row while mounted doesn't hide the reminders. A hide condition only ever hides; it never
+shows what the game hides, and the game shows the Cooldown Manager's rows anyway while they are being
+set up.
+_Avoid_: filter, visibility rule, trigger (that's the controller's)
+
 **Group version**:
 The buff that puts another buff on the whole group at once, such as Gift of the Wild for Mark of the
 Wild. Having it counts as having the buff.
