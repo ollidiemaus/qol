@@ -1099,7 +1099,8 @@ describe("settings pages", function()
         local c = control(ns, "sellJunk")
         c.row:RunScript("OnEnter")
         T.eq(GameTooltip.lines[1].text, "Sell junk automatically")
-        T.eq(GameTooltip.lines[2].text, "Sells all grey (poor quality) items when you open a merchant. Items in an equipment set are kept.")
+        T.eq(GameTooltip.lines[2].text, "Sells all grey (poor quality) items, and the items on your Junk list (below), "
+            .. "when you open a merchant. Items in an equipment set are kept.")
         T.truthy(GameTooltip.shown)
         c.widget:RunScript("OnLeave")
         T.falsy(GameTooltip.shown)
@@ -1878,5 +1879,98 @@ describe("settings pages", function()
         T.eq(ns.SettingsPanel.info, nil)
         SlashCmdList.QOL("")
         T.truthy(QoLSettings:IsShown())
+    end)
+end)
+
+describe("the Junk list on the Automation page", function()
+    local POOR, COMMON = 0, 1
+    local CLOTH, ROBE, GREY, QUEST = 2589, 2590, 2591, 2592
+
+    -- The Automation page shown, after logging in with a saved Junk list, and bags holding linen cloth,
+    -- a robe (both white), a grey item and a quest item no merchant pays for.
+    local function junkPage(savedList)
+        local ns = Stubs.LoadAddon()
+        Stubs.InstallSettings()
+        _G.QoLDB = { junkList = savedList }
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.Fire("PLAYER_ENTERING_WORLD")
+        Stubs.RunTimers()
+        loaded = ns
+        local state = Stubs.state()
+        state.items[CLOTH] = { name = "Linen Cloth", texture = 132889 }
+        state.items[ROBE] = { name = "Simple Robe", texture = 132677 }
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = CLOTH, quality = COMMON, count = 20, price = 13 },
+            { bag = 0, slot = 2, itemID = ROBE, quality = COMMON, price = 40 },
+            { bag = 0, slot = 3, itemID = GREY, quality = POOR, price = 5 },
+            { bag = 0, slot = 4, itemID = QUEST, quality = COMMON, price = 0, hasNoValue = true },
+        })
+        local page = pages(ns).automation
+        show(page)
+        return ns, page, state
+    end
+
+    local function drop(page, bag, slot)
+        C_Container.PickupContainerItem(bag, slot)
+        page.tables[1].frame:RunScript("OnReceiveDrag")
+    end
+
+    local CAPTIONS = "Item | "
+    local DROP_ROW = "Drag an item here from your bags | -"
+
+    it("adds a line for an item dropped on it, once, in the order added", function()
+        local _, page, state = junkPage()
+        T.same(tableRows(page), { CAPTIONS, DROP_ROW })
+        drop(page, 0, 2)
+        T.eq(state.cursorInfo, nil, "taken off the cursor")
+        drop(page, 0, 1)
+        C_Container.PickupContainerItem(0, 1)
+        page.tables[1].lines[1].frame:RunScript("OnReceiveDrag")
+        T.same(tableRows(page), { CAPTIONS, "Simple Robe | remove", "Linen Cloth | remove", DROP_ROW },
+            "a duplicate adds nothing")
+        T.same(QoLDB.junkList, { ROBE, CLOTH })
+        T.eq(page.tables[1].lines[2].icon.texture, 132677)
+        T.eq(#state.messages, 0)
+    end)
+
+    it("refuses a grey item and one without a sell price, saying why, and leaves it on the cursor", function()
+        local _, page, state = junkPage()
+        drop(page, 0, 3)
+        T.same(state.cursorInfo, { "item", GREY, "item:" .. GREY })
+        drop(page, 0, 4)
+        T.same(state.cursorInfo, { "item", QUEST, "item:" .. QUEST })
+        T.same(tableRows(page), { CAPTIONS, DROP_ROW })
+        T.same(state.messages, {
+            "|cff33ff99Quality of Life|r: item:" .. GREY .. " is grey, so it's junk already.",
+            "|cff33ff99Quality of Life|r: item:" .. QUEST .. " has no sell price, so it can't go on the Junk list.",
+        })
+    end)
+
+    it("decides on an item whose info the client hasn't loaded once it has", function()
+        local _, page, state = junkPage()
+        Stubs.UnloadItem(ROBE)
+        Stubs.UnloadItem(GREY)
+        drop(page, 0, 2)
+        T.same(state.itemRequests, { ROBE })
+        T.same(tableRows(page), { CAPTIONS, DROP_ROW }, "not yet")
+        Stubs.LoadItem(ROBE)
+        T.same(tableRows(page), { CAPTIONS, "Simple Robe | remove", DROP_ROW })
+        T.eq(state.cursorInfo, nil)
+        drop(page, 0, 3)
+        Stubs.LoadItem(GREY)
+        T.same(tableRows(page), { CAPTIONS, "Simple Robe | remove", DROP_ROW })
+        T.same(state.cursorInfo, { "item", GREY, "item:" .. GREY })
+        T.eq(#state.messages, 1)
+    end)
+
+    it("removes an item with its X, and keeps the list on Defaults", function()
+        local _, page = junkPage({ CLOTH, ROBE })
+        T.same(tableRows(page), { CAPTIONS, "Linen Cloth | remove", "Simple Robe | remove", DROP_ROW })
+        page.defaultsButton:Click()
+        T.same(QoLDB.junkList, { CLOTH, ROBE })
+        page.tables[1].lines[2].cells[2].widget:Click() -- Linen Cloth's (the first is the drop line)
+        T.same(tableRows(page), { CAPTIONS, "Simple Robe | remove", DROP_ROW })
+        T.same(QoLDB.junkList, { ROBE })
     end)
 end)

@@ -10,9 +10,48 @@ local function start(savedOptions)
     return ns, Stubs.state()
 end
 
+-- The merchant opens, and the frames after it run.
 local function openMerchant()
     Stubs.Fire("MERCHANT_SHOW")
+    Stubs.RunTimers()
 end
+
+describe("when a merchant opens", function()
+    it("repairs and sells a frame later, once every addon has seen the merchant open", function()
+        Stubs.LoadAddon()
+        _G.QoLDB = { options = { autoRepair = true }, junkList = { 200 } }
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.Fire("PLAYER_ENTERING_WORLD")
+        Stubs.RunTimers()
+        local state = Stubs.state()
+        state.canRepair, state.repairCost, state.money = true, 500, 1000
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 0, slot = 2, itemID = 200, quality = COMMON, price = 50 },
+        })
+        Stubs.Fire("MERCHANT_SHOW")
+        T.same(state.repairs, {}, "nothing in the event itself")
+        T.same(state.used, {})
+        T.eq(state.soldAll, 0)
+        Stubs.RunTimers()
+        T.same(state.repairs, { "own" })
+        T.eq(state.soldAll, 1)
+        T.same(state.used, { "0:2" })
+    end)
+
+    it("does nothing when the merchant closes before that frame", function()
+        local _, state = start({ autoRepair = true })
+        state.canRepair, state.repairCost, state.money = true, 500, 1000
+        Stubs.SetBags({ { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 } })
+        Stubs.Fire("MERCHANT_SHOW")
+        Stubs.Fire("MERCHANT_CLOSED")
+        Stubs.RunTimers()
+        T.same(state.repairs, {})
+        T.eq(state.soldAll, 0)
+        T.eq(#state.messages, 0)
+    end)
+end)
 
 describe("selling junk", function()
     it("sells all grey items with the game's sell-all and reports count and value", function()
@@ -164,6 +203,112 @@ describe("selling junk", function()
         Stubs.SetBags({ { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 } })
         openMerchant()
         T.eq(state.soldAll, 0)
+    end)
+end)
+
+describe("selling the junk list", function()
+    -- Logged in with a saved Junk list (item IDs) and options.
+    local function startWithList(junkList, savedOptions)
+        local ns = Stubs.LoadAddon()
+        _G.QoLDB = { options = savedOptions, junkList = junkList }
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.Fire("PLAYER_ENTERING_WORLD")
+        Stubs.RunTimers()
+        return ns, Stubs.state()
+    end
+
+    it("sells listed items one by one after the grey items' sell-all, and says both in one line", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, count = 3, price = 10 },
+            { bag = 1, slot = 2, itemID = 200, quality = COMMON, count = 5, price = 4 },
+            { bag = 2, slot = 3, itemID = 201, quality = COMMON, price = 999 },
+        })
+        openMerchant()
+        T.eq(state.soldAll, 1)
+        T.same(state.used, { "1:2" })
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 50c." })
+    end)
+
+    it("sells every stack of a listed item, at any quality", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({
+            { bag = 0, slot = 4, itemID = 200, quality = COMMON, count = 20, price = 1 },
+            { bag = 3, slot = 1, itemID = 200, quality = 3, count = 2, price = 1 },
+        })
+        openMerchant()
+        T.eq(state.soldAll, 0, "no grey item, no sell-all")
+        T.same(state.used, { "0:4", "3:1" })
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 22c." })
+    end)
+
+    it("keeps a listed item in an equipment set, and still sells the grey items with sell-all", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 0, slot = 2, itemID = 200, quality = COMMON, price = 50, inSet = true },
+            { bag = 0, slot = 3, itemID = 200, quality = COMMON, price = 50 },
+        })
+        openMerchant()
+        T.eq(state.soldAll, 1)
+        T.same(state.used, { "0:3" })
+    end)
+
+    it("sells everything one by one while a grey item is kept for a set", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10, inSet = true },
+            { bag = 0, slot = 2, itemID = 101, quality = POOR, price = 10 },
+            { bag = 0, slot = 3, itemID = 200, quality = COMMON, price = 50 },
+        })
+        openMerchant()
+        T.eq(state.soldAll, 0)
+        T.same(state.used, { "0:2", "0:3" })
+    end)
+
+    it("skips a listed item without value or locked", function()
+        local _, state = startWithList({ 200, 201 })
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 200, quality = COMMON, price = 50, hasNoValue = true },
+            { bag = 0, slot = 2, itemID = 201, quality = COMMON, price = 50, isLocked = true },
+        })
+        openMerchant()
+        T.same(state.used, {})
+        T.eq(#state.messages, 0)
+    end)
+
+    it("waits for a listed item's info to load, then sells it", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({ { bag = 0, slot = 1, itemID = 200, quality = COMMON, count = 2, price = 30 } })
+        Stubs.UnloadItem(200)
+        openMerchant()
+        T.same(state.used, {}, "waits")
+        T.eq(state.itemRequests[#state.itemRequests], 200)
+        Stubs.LoadItem(200)
+        T.same(state.used, { "0:1" })
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 1 junk |4item:items; for 60c." })
+    end)
+
+    it("sells nothing from the list while selling junk is off", function()
+        local _, state = startWithList({ 200 }, { sellJunk = false })
+        Stubs.SetBags({ { bag = 0, slot = 1, itemID = 200, quality = COMMON, price = 30 } })
+        openMerchant()
+        T.same(state.used, {})
+    end)
+
+    it("sells listed items on Classic Era, which can't say what's in a set", function()
+        Stubs.LoadAddon({ client = "classicEra" })
+        _G.QoLDB = { junkList = { 200 } }
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.Fire("PLAYER_ENTERING_WORLD")
+        Stubs.RunTimers()
+        local state = Stubs.state()
+        Stubs.SetBags({ { bag = 0, slot = 1, itemID = 200, quality = COMMON, price = 30 } })
+        openMerchant()
+        T.same(state.used, { "0:1" })
+        T.same(state.errors, {})
     end)
 end)
 

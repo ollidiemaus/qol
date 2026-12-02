@@ -1555,13 +1555,22 @@ local function install()
         end,
         UseContainerItem = function(bag, slot) table.insert(state.used, bag .. ":" .. slot) end,
         SortBags = function() state.sorts = state.sorts + 1 end,
+        -- Puts the slot's item on the cursor (state.cursorInfo), as a drag from the bags does.
+        PickupContainerItem = function(bag, slot)
+            local item = state.bags[bag] and state.bags[bag][slot]
+            if item then state.cursorInfo = { "item", item.itemID, "item:" .. item.itemID } end
+        end,
     }
+    -- An item's info: its quality and sell price as Stubs.SetBags set them (nothing without a price,
+    -- or while Stubs.UnloadItem has it), its name and texture from state.items where it has them.
     G.C_Item = {
         RequestLoadItemDataByID = function(itemID) table.insert(state.itemRequests, itemID) end,
         GetItemInfo = function(itemID)
             local price = state.prices[itemID]
             if price == nil or state.unloadedItems[itemID] then return nil end
-            return "Item " .. itemID, nil, 0, 1, 1, "Junk", "Junk", 1, "", 0, price
+            local info = state.items[itemID] or {}
+            return info.name or ("Item " .. itemID), nil, state.qualities[itemID] or 0, 1, 1, "Junk", "Junk", 1, "",
+                info.texture or 0, price
         end,
     }
 
@@ -2634,7 +2643,7 @@ function Stubs.Reset(options)
         interfaceStyle = 0,
         screenWidth = 2560, screenHeight = 1440,
         framerate = 59.7, latencyHome = 45, latencyWorld = 38,
-        bags = {}, prices = {}, unloadedItems = {}, itemRequests = {}, used = {}, soldAll = 0, sellAllEnabled = true,
+        bags = {}, prices = {}, qualities = {}, unloadedItems = {}, itemRequests = {}, used = {}, soldAll = 0, sellAllEnabled = true,
         sorts = 0, combinedBags = true, bagFrames = {},
         equipmentSets = {}, bankPages = { {} },
         canRepair = false, repairCost = 0, repairs = {}, money = 0,
@@ -3848,6 +3857,7 @@ function Stubs.SetBags(items)
             inSet = item.inSet,
         }
         state.prices[item.itemID] = item.price
+        state.qualities[item.itemID] = item.quality
     end
 end
 

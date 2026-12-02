@@ -50,6 +50,10 @@ Things only the real client can confirm:
   second, `Merchant:SellJunk`); it then sells everything at once with the right count and value.
 - A grey item in an equipment set stays in the bags when junk is sold, and a second copy of it outside
   the set is sold (the game's sell-all isn't used then; the items go one by one).
+- Not yet tried in game: the Junk list. A white item dragged from the bags onto the Automation page's
+  list shows its icon and name; at a merchant every stack of it is sold one by one after the grey
+  items' sell-all, in one chat line; a grey or no-price item is refused with a chat line and stays on
+  the cursor. Check that `GetCursorInfo` gives `"item", itemID, link` for a bag drag on Forever.
 - The vendor price of a stack in your bags shows the price of one, and `Vendor x<count>` with the
   stack total while Shift is held (pressing Shift while pointing flips it within a moment), with
   and without a merchant open, and only once (the game's own sell price line is replaced, not

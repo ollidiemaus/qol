@@ -179,6 +179,26 @@ and stay taint-safe this way:
   is above the shade, so top left it is drawn over the mark.
 - Off, no event or callback is registered, and the hook returns at once.
 
+Junk selling (`Features/Merchant.lua`, a frame after `MERCHANT_SHOW`, with the repairs before it):
+the frame's wait is for addons that log what's sold and repaired. TSM's ledger records a sale in a
+`hooksecurefunc` on `C_Container.UseContainerItem` only while its own flag says the merchant is open,
+which it sets on `PLAYER_INTERACTION_MANAGER_FRAME_SHOW`, and it reads the gold for the repair bill
+then. Selling right in `MERCHANT_SHOW` left the Junk list's sales out of TSM in game (reported
+2026-12-02). `MERCHANT_CLOSED` before that frame cancels both. `SellAllJunkItems` has no hook, so the
+grey items sold that way don't reach TSM, as with the game's own Sell All Junk button. Junk is every grey item plus every item
+on the Junk list (`QoLDB.junkList`, item IDs, account-wide; not an option, so a page's Defaults leaves
+it alone), matched by item ID at any quality, and never an item in an equipment set. Grey items still
+go in the game's single `C_MerchantFrame.SellAllJunkItems` request where the merchant allows it: it
+keeps them easy to buy back and is one request instead of many. That request takes only grey items
+and takes no exceptions, so listed items always go one by one with `C_Container.UseContainerItem`,
+like right-clicks, after it; and while a grey item is kept for a set (or the merchant turns sell-all
+off), the grey items go one by one too. A listed item in a set doesn't stop sell-all, which wouldn't
+touch it. There is no limit on how many go, though the buyback list holds 12. Items whose info isn't
+loaded share the wait grey items have (at most a second, `GET_ITEM_INFO_RECEIVED`). Adding is the
+module's (`Merchant.AddJunkFromCursor`, like the reminders' list): the cursor's item is checked with
+`C_Item.GetItemInfo` (grey or no sell price: a chat line, and it stays on the cursor); an item not
+loaded yet is requested and decided once it is, leaving the cursor only if it's still there.
+
 The mail bookmarks are side tabs of ours on `SendMailFrame` (Blizzard shows it only on the Send Mail
 tab, so the tabs come and go with it), made from `LargeSideTabButtonTemplate`, the template of
 Forever's own side tabs (Collections, Inspect, Group Finder; its `common-sidetab` art has `-c60`
