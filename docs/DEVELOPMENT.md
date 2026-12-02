@@ -25,7 +25,8 @@ editors do: the Cooldown Manager page adds, pauses and removes the player's own 
 `Reminders.OnChange` (an edit, a spell learned, or the reminder row locked or unlocked). Its Unlock
 and Reset position buttons call `Reminders.SetUnlocked` and `ResetPosition`, as the row's mover state
 isn't an option either. The Group Frames page does the same with the tracked buffs:
-`GroupFrames.AddFromCursor`, `SetOn`, `Remove`, `Lines` and `OnChange`. Whether a character knows a
+`GroupFrames.AddFromCursor`, `SetOn`, `Remove`, `Lines` and `OnChange`, and the Automation page with
+the Junk list: `Merchant.AddJunkFromCursor`, `RemoveJunk`, `JunkList` and `OnJunkListChange`. Whether a character knows a
 spell at any rank, which both lists ask, is `ns.KnowsAnyRank` in `Core/Init.lua`.
 
 ## Saved data
@@ -38,7 +39,9 @@ controller bars, the slots handed out and the bars that didn't fit, by the same 
 migration), `reminders` (the player's own reminders, `{ spell, on }` in the order added, for the
 whole account; missing until the first one is added, so it needs no migration), `trackedBuffs` (the
 tracked buffs on the group frames, `{ spell, kind, on }` in the order added, for the whole account;
-missing until the first one is added, so it needs no migration), `probe` (the last `/qol probe`
+missing until the first one is added, so it needs no migration), `junkList` (the Junk list's item
+IDs in the order added, for the whole account; not an option, so Defaults leaves it alone; missing
+until the first one is added, so it needs no migration), `probe` (the last `/qol probe`
 report, which nothing reads; missing until it first runs, so it needs no migration), and
 `version`, the layout's version (`Core/SavedData.lua`, now 4). On `ADDON_LOADED`, before anything
 reads the file, `SavedData:Migrate` runs `MIGRATIONS[n]` for every version from the saved one up
@@ -62,7 +65,7 @@ stays in the file too; `Options:Init` marks it, `Get` returns the default for a 
 lookup, since `Get` runs on tooltip paths) and `Set` replaces the value and clears the mark. Options
 QoL has no default for are kept and never read. Click casting keeps a binding it doesn't understand
 (an action kind of a newer QoL) where it is and leaves it out of everything else, and so do the
-reminders with an entry that has no spell ID. The one exception
+reminders with an entry that has no spell ID, and the Junk list with one that isn't an item ID. The one exception
 is Ring: at login it drops what isn't a ring from `QoLDB.rings` (`clean` in `Features/Ring.lua`), as
 it did before versions.
 

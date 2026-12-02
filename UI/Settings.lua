@@ -24,8 +24,49 @@ local function is(key)
     return function() return Options:Get(key) == true end
 end
 
+-- The Junk list, across the Automation page below its sections: a line per listed item, its icon and
+-- name with an X, and last a line saying to drop an item on the table, which adds it (or says in the
+-- chat why it can't). As the reminders' own lines: made as the list grows and reused, each showing the
+-- list's entry at its place, a later one's out of combat. It doesn't follow the Sell junk switch: the
+-- list is kept either way.
+local function buildJunkList(page)
+    local Merchant = ns.Merchant
+    local REMOVE = 2
+    local junk = page:Table({
+        { caption = L.JUNK_LIST_ITEM, tooltip = L.JUNK_LIST_TIP },
+        { caption = "", width = 20 },
+    }, L.JUNK_LIST, nil, function() Merchant.AddJunkFromCursor() end)
+    junk:Line(L.JUNK_LIST_DROP, L.JUNK_LIST_TIP, {}, { footer = true })
+
+    local items, lines = Merchant.JunkList(), 0
+    local function itemLine(index)
+        local function entry() return items[index] or {} end
+        junk:Line(function() return entry().name or "" end, L.JUNK_LIST_TIP, {
+            [REMOVE] = { kind = "remove", tooltip = L.JUNK_LIST_REMOVE_TIP,
+                onClick = function() Merchant.RemoveJunk(entry().index) end },
+        }, { icon = function() return entry().icon end, shown = function() return items[index] ~= nil end })
+    end
+    local function grow()
+        if InCombatLockdown() then return end
+        for index = lines + 1, #items do itemLine(index) end
+        lines = math.max(lines, #items)
+    end
+    grow()
+    local refresh = page.Refresh
+    function page:Refresh()
+        items = Merchant.JunkList()
+        grow()
+        refresh(self)
+    end
+    local function refreshShown()
+        if page.frame:IsVisible() then page:Refresh() end
+    end
+    Merchant.OnJunkListChange(refreshShown)
+    ns.Events:On("PLAYER_REGEN_ENABLED", refreshShown)
+end
+
 -- Automation page: what's done for you at merchants, with your bags, at quest givers, with loot and
--- when an auction sells.
+-- when an auction sells; below them the Junk list.
 local function buildAutomation(page)
     page:Header("left", L.SECTION_MERCHANT)
     page:Checkbox("left", "sellJunk", L.SELL_JUNK, L.SELL_JUNK_TIP)
@@ -53,6 +94,8 @@ local function buildAutomation(page)
     page:Checkbox("right", "auctionSaleSound", L.AUCTION_SALE_SOUND, L.AUCTION_SALE_SOUND_TIP)
     page:Button("right", L.AUCTION_SALE_PREVIEW, L.AUCTION_SALE_PLAY, L.AUCTION_SALE_PREVIEW_TIP,
         ns.AuctionSaleSound.Play)
+
+    buildJunkList(page)
 end
 
 -- Interface page: the bars to hide and Edit Mode on the left, tooltips and set marks on the right.
