@@ -297,8 +297,20 @@ function Merchant:OnMerchantShow()
     end
 end
 
+-- Repairs and sales wait a frame after MERCHANT_SHOW: addons that log them (TSM's ledger) mark the
+-- merchant open on PLAYER_INTERACTION_MANAGER_FRAME_SHOW, which may come after it, and ignore what is
+-- sold while they think it closed. The merchant closing before then (MERCHANT_CLOSED) cancels it.
+local openings = 0 -- counts the merchant opening and closing, so a frame later only the latest acts
+
 function Merchant:Init()
     ns.Events:On("MERCHANT_SHOW", function()
-        Merchant:OnMerchantShow()
+        openings = openings + 1
+        local opening = openings
+        C_Timer.After(0, function()
+            if opening == openings then Merchant:OnMerchantShow() end
+        end)
+    end)
+    ns.Events:On("MERCHANT_CLOSED", function()
+        openings = openings + 1
     end)
 end

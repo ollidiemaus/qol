@@ -179,7 +179,13 @@ and stay taint-safe this way:
   is above the shade, so top left it is drawn over the mark.
 - Off, no event or callback is registered, and the hook returns at once.
 
-Junk selling (`Features/Merchant.lua`, at `MERCHANT_SHOW`): junk is every grey item plus every item
+Junk selling (`Features/Merchant.lua`, a frame after `MERCHANT_SHOW`, with the repairs before it):
+the frame's wait is for addons that log what's sold and repaired. TSM's ledger records a sale in a
+`hooksecurefunc` on `C_Container.UseContainerItem` only while its own flag says the merchant is open,
+which it sets on `PLAYER_INTERACTION_MANAGER_FRAME_SHOW`, and it reads the gold for the repair bill
+then. Selling right in `MERCHANT_SHOW` left the Junk list's sales out of TSM in game (reported
+2026-12-02). `MERCHANT_CLOSED` before that frame cancels both. `SellAllJunkItems` has no hook, so the
+grey items sold that way don't reach TSM, as with the game's own Sell All Junk button. Junk is every grey item plus every item
 on the Junk list (`QoLDB.junkList`, item IDs, account-wide; not an option, so a page's Defaults leaves
 it alone), matched by item ID at any quality, and never an item in an equipment set. Grey items still
 go in the game's single `C_MerchantFrame.SellAllJunkItems` request where the merchant allows it: it

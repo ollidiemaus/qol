@@ -10,9 +10,48 @@ local function start(savedOptions)
     return ns, Stubs.state()
 end
 
+-- The merchant opens, and the frames after it run.
 local function openMerchant()
     Stubs.Fire("MERCHANT_SHOW")
+    Stubs.RunTimers()
 end
+
+describe("when a merchant opens", function()
+    it("repairs and sells a frame later, once every addon has seen the merchant open", function()
+        Stubs.LoadAddon()
+        _G.QoLDB = { options = { autoRepair = true }, junkList = { 200 } }
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.Fire("PLAYER_ENTERING_WORLD")
+        Stubs.RunTimers()
+        local state = Stubs.state()
+        state.canRepair, state.repairCost, state.money = true, 500, 1000
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 0, slot = 2, itemID = 200, quality = COMMON, price = 50 },
+        })
+        Stubs.Fire("MERCHANT_SHOW")
+        T.same(state.repairs, {}, "nothing in the event itself")
+        T.same(state.used, {})
+        T.eq(state.soldAll, 0)
+        Stubs.RunTimers()
+        T.same(state.repairs, { "own" })
+        T.eq(state.soldAll, 1)
+        T.same(state.used, { "0:2" })
+    end)
+
+    it("does nothing when the merchant closes before that frame", function()
+        local _, state = start({ autoRepair = true })
+        state.canRepair, state.repairCost, state.money = true, 500, 1000
+        Stubs.SetBags({ { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 } })
+        Stubs.Fire("MERCHANT_SHOW")
+        Stubs.Fire("MERCHANT_CLOSED")
+        Stubs.RunTimers()
+        T.same(state.repairs, {})
+        T.eq(state.soldAll, 0)
+        T.eq(#state.messages, 0)
+    end)
+end)
 
 describe("selling junk", function()
     it("sells all grey items with the game's sell-all and reports count and value", function()
