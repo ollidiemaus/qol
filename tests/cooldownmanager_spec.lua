@@ -78,6 +78,235 @@ local function snapshots()
     return shots
 end
 
+-- The four rows' alphas: 0 is see-through.
+local function rowAlphas()
+    local alphas = {}
+    for index, name in ipairs(ROWS) do alphas[index] = _G[name]:GetAlpha() end
+    return alphas
+end
+
+describe("cooldown manager's hide conditions", function()
+    -- Each hide condition, its options' end, and how the character gets into its state and out again.
+    local CONDITIONS = {
+        { key = "Resting", into = function() Stubs.SetCharacter({ resting = true }, "PLAYER_UPDATE_RESTING") end,
+            out = function() Stubs.SetCharacter({ resting = false }, "PLAYER_UPDATE_RESTING") end },
+        { key = "Mounted", into = function() Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED") end,
+            out = function() Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED") end },
+        { key = "DeadOrFlying", into = function() Stubs.SetCharacter({ dead = true }, "PLAYER_DEAD") end,
+            out = function() Stubs.SetCharacter({ dead = false }, "PLAYER_UNGHOST") end },
+        { key = "Solo", into = function() Stubs.SetGroup(false) end, out = function() Stubs.SetGroup(true) end },
+    }
+    local ROW_KEYS = { "Essential", "Utility", "Buffs", "Bars" }
+
+    -- In a group, alive, on foot and out of town, so no condition holds at login.
+    local function startGrouped(savedOptions)
+        Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.state().inGroup = true
+        Stubs.Login(savedOptions)
+    end
+
+    for _, condition in ipairs(CONDITIONS) do
+        for index, row in ipairs(ROW_KEYS) do
+            it("hides the " .. row .. " row only while " .. condition.key .. ", with its box ticked", function()
+                startGrouped({ ["cooldownHide" .. row .. condition.key] = true })
+                T.same(rowAlphas(), { 1, 1, 1, 1 })
+                condition.into()
+                Stubs.RunTimers()
+                local expected = { 1, 1, 1, 1 }
+                expected[index] = 0
+                T.same(rowAlphas(), expected)
+                condition.out()
+                Stubs.RunTimers()
+                T.same(rowAlphas(), { 1, 1, 1, 1 })
+            end)
+        end
+    end
+
+    it("hides a row while any of its ticked conditions holds", function()
+        startGrouped({ cooldownHideUtilityResting = true, cooldownHideUtilityMounted = true })
+        Stubs.SetCharacter({ resting = true }, "PLAYER_UPDATE_RESTING")
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0, 1, 1 })
+        Stubs.SetCharacter({ resting = false }, "PLAYER_UPDATE_RESTING")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0, 1, 1 }, "still mounted")
+        Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 1, 1, 1 })
+    end)
+
+    it("hides the rows from login when the condition holds already", function()
+        Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login({ cooldownHideBarsSolo = true })
+        T.same(rowAlphas(), { 1, 1, 1, 0 })
+    end)
+
+    it("hides and shows the rows in combat too", function()
+        startGrouped({ cooldownHideEssentialMounted = true, cooldownHideBuffsSolo = true })
+        Stubs.SetCombat(true)
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.SetGroup(false)
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 0, 1, 0, 1 })
+        Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 1, 0, 1 })
+    end)
+
+    it("keeps a row hidden after it rebuilds", function()
+        startGrouped({ cooldownHideEssentialMounted = true })
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        Stubs.RebuildCooldownRow("EssentialCooldownViewer", 5)
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 0, 1, 1, 1 })
+    end)
+
+    it("leaves a row the game hides hidden, and doesn't show it when the condition ends", function()
+        startGrouped({ cooldownHideEssentialMounted = true })
+        local essential = Stubs.state().rawFrames[_G.EssentialCooldownViewer]
+        essential:Hide()
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.falsy(essential:IsShown())
+    end)
+
+    it("shows every row while Edit Mode is open, and hides them again after", function()
+        startGrouped({ cooldownHideEssentialMounted = true, cooldownHideUtilityMounted = true })
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        Stubs.OpenEditMode()
+        Stubs.NextFrame()
+        T.same(rowAlphas(), { 1, 1, 1, 1 })
+        Stubs.CloseEditMode()
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 0, 0, 1, 1 })
+    end)
+
+    it("shows every row while the game's Cooldown Manager settings are open", function()
+        startGrouped({ cooldownHideBuffsResting = true })
+        Stubs.SetCharacter({ resting = true }, "PLAYER_UPDATE_RESTING")
+        Stubs.RunTimers()
+        Stubs.ShowCooldownSettings(true)
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 1, 1, 1 })
+        Stubs.ShowCooldownSettings(false)
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 1, 0, 1 })
+    end)
+
+    -- Edit Mode applies a layout (at login, on a layout or spec change): it sets each row's alpha to
+    -- the layout's Opacity, then says so with event.
+    for _, change in ipairs({ { "EDIT_MODE_LAYOUTS_UPDATED" }, { "PLAYER_SPECIALIZATION_CHANGED", "player" } }) do
+        it("keeps a row hidden when Edit Mode applies its opacity (" .. change[1] .. "), and shows it at that after",
+            function()
+                startGrouped({ cooldownHideEssentialMounted = true })
+                Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+                Stubs.RunTimers()
+                Stubs.state().rawFrames[_G.EssentialCooldownViewer]:SetAlpha(0.8)
+                Stubs.Fire(change[1], change[2])
+                Stubs.RunTimers()
+                T.same(rowAlphas(), { 0, 1, 1, 1 })
+                Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+                Stubs.RunTimers()
+                T.same(rowAlphas(), { 0.8, 1, 1, 1 })
+            end)
+    end
+
+    it("keeps the opacity Edit Mode gave a row while it showed", function()
+        startGrouped({ cooldownHideUtilityMounted = true })
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        Stubs.OpenEditMode()
+        Stubs.NextFrame()
+        Stubs.state().rawFrames[_G.UtilityCooldownViewer]:SetAlpha(0.5) -- its Opacity slider
+        Stubs.CloseEditMode()
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0, 1, 1 })
+        Stubs.SetCharacter({ mounted = false }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 0.5, 1, 1 })
+    end)
+
+    it("puts back a row's former alpha once its boxes are unticked", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login()
+        local utility = Stubs.state().rawFrames[_G.UtilityCooldownViewer]
+        utility:SetAlpha(0.6)
+        ns.Options:Set("cooldownHideUtilitySolo", true)
+        Stubs.RunTimers()
+        T.eq(_G.UtilityCooldownViewer:GetAlpha(), 0)
+        ns.Options:Set("cooldownHideUtilitySolo", false)
+        Stubs.RunTimers()
+        T.eq(_G.UtilityCooldownViewer:GetAlpha(), 0.6)
+    end)
+
+    it("hears nothing while no box is ticked", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login()
+        T.falsy(Stubs.Listens("PLAYER_UPDATE_RESTING"))
+        T.falsy(Stubs.Listens("PLAYER_MOUNT_DISPLAY_CHANGED"))
+        T.falsy(Stubs.Listens("PLAYER_UNGHOST"))
+        T.same(Stubs.state().registry["CooldownViewerSettings.OnShow"] or {}, {})
+        ns.Options:Set("cooldownHideBarsMounted", true)
+        T.truthy(Stubs.Listens("PLAYER_MOUNT_DISPLAY_CHANGED"))
+        T.falsy(Stubs.Listens("PLAYER_UPDATE_RESTING"))
+        T.eq(#Stubs.state().registry["CooldownViewerSettings.OnShow"], 1)
+        ns.Options:Set("cooldownHideBarsMounted", false)
+        T.falsy(Stubs.Listens("PLAYER_MOUNT_DISPLAY_CHANGED"))
+        T.same(Stubs.state().registry["CooldownViewerSettings.OnShow"], {})
+    end)
+
+    it("starts with every box unticked", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login()
+        for _, row in ipairs(ROW_KEYS) do
+            for _, condition in ipairs(CONDITIONS) do
+                T.eq(ns.Options:Get("cooldownHide" .. row .. condition.key), false, row .. condition.key)
+            end
+        end
+        T.same(rowAlphas(), { 1, 1, 1, 1 })
+    end)
+
+    it("works when the game loads its Cooldown Manager after QoL", function()
+        Stubs.LoadAddon()
+        Stubs.Login({ cooldownHideEssentialSolo = true })
+        Stubs.NewCooldownManager()
+        Stubs.Fire("ADDON_LOADED", "Blizzard_CooldownViewer")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 0, 1, 1, 1 })
+    end)
+
+    it("leaves the icon borders as they are", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login({ cooldownHideEssentialSolo = true })
+        T.same(rowAlphas(), { 0, 1, 1, 1 })
+        T.same(borderAlphas(), all(12, 1), "the borders stay")
+        ns.Options:Set("hideCooldownManagerBorders", true)
+        Stubs.RunTimers()
+        T.same(borderAlphas(), all(12, 0))
+        T.same(rowAlphas(), { 0, 1, 1, 1 })
+    end)
+
+    it("doesn't hide a row for the reminders' boxes", function()
+        Stubs.LoadAddon()
+        Stubs.NewCooldownManager()
+        Stubs.Login({ reminders = true, reminderHideSolo = true, reminderHideMounted = true })
+        Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+        Stubs.RunTimers()
+        T.same(rowAlphas(), { 1, 1, 1, 1 })
+    end)
+end)
+
 describe("cooldown manager", function()
     it("leaves the icons alone while off", function()
         start()
@@ -183,6 +412,15 @@ describe("cooldown manager", function()
     end)
 
     for _, client in ipairs({ "retail", "classicEra" }) do
+        it("leaves the rows alone on " .. client, function()
+            Stubs.LoadAddon({ client = client })
+            Stubs.NewCooldownManager()
+            Stubs.Login({ cooldownHideEssentialMounted = true, cooldownHideBarsSolo = true })
+            Stubs.SetCharacter({ mounted = true }, "PLAYER_MOUNT_DISPLAY_CHANGED")
+            Stubs.RunTimers()
+            T.same(rowAlphas(), { 1, 1, 1, 1 })
+        end)
+
         it("leaves the icons alone on " .. client, function()
             Stubs.LoadAddon({ client = client })
             Stubs.NewCooldownManager()

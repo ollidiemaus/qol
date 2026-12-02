@@ -651,8 +651,24 @@ end
 
 -- A frame of the game's that fails the spec when the addon writes a field on it.
 local function readOnly(raw, what)
-    local frame = setmetatable({}, {
-        __index = raw,
+    local frame
+    -- Widget methods (SetAlpha, Hide) keep their state in the game's C side, not in the frame's Lua
+    -- table: called on the frame, they act on the frame under it.
+    local methods = setmetatable({}, { __mode = "k" })
+    frame = setmetatable({}, {
+        __index = function(_, key)
+            local value = raw[key]
+            if type(value) ~= "function" then return value end
+            local method = methods[value]
+            if not method then
+                method = function(self, ...)
+                    if self == frame then self = raw end
+                    return value(self, ...)
+                end
+                methods[value] = method
+            end
+            return method
+        end,
         __newindex = function(_, key) error("the addon wrote " .. what .. " field " .. tostring(key)) end,
     })
     state.rawFrames[frame] = raw
@@ -662,11 +678,16 @@ end
 -- The game's four Cooldown Manager rows (Blizzard_CooldownViewer), by global name: the icon size of
 -- the row's item template and how far its border reaches past the icon. buff: with the debuff
 -- border; bar: a bar with the icon in a frame of its own (item.Icon), the texture in that.
+-- nameString and title: the global with Edit Mode's name for it, and that name.
 local COOLDOWN_ROWS = {
-    { name = "EssentialCooldownViewer", size = 50, border = { 9, 8 } },
-    { name = "UtilityCooldownViewer", size = 30, border = { 6, 5 } },
-    { name = "BuffIconCooldownViewer", size = 40, border = { 8, 7 }, buff = true },
-    { name = "BuffBarCooldownViewer", size = 30, border = { 6, 5 }, buff = true, bar = true },
+    { name = "EssentialCooldownViewer", size = 50, border = { 9, 8 },
+        nameString = "HUD_EDIT_MODE_SYSTEM_ESSENTIAL_COOLDOWNS", title = "Essential Cooldowns" },
+    { name = "UtilityCooldownViewer", size = 30, border = { 6, 5 },
+        nameString = "HUD_EDIT_MODE_SYSTEM_UTILITY_COOLDOWNS", title = "Utility Cooldowns" },
+    { name = "BuffIconCooldownViewer", size = 40, border = { 8, 7 }, buff = true,
+        nameString = "HUD_EDIT_MODE_SYSTEM_TRACKED_BUFFS", title = "Tracked Buffs" },
+    { name = "BuffBarCooldownViewer", size = 30, border = { 6, 5 }, buff = true, bar = true,
+        nameString = "HUD_EDIT_MODE_SYSTEM_TRACKED_BUFF_BARS", title = "Tracked Bars" },
 }
 
 -- An icon as the row's template builds it: the icon with its rounded mask, the border (an unnamed
@@ -737,8 +758,21 @@ function Stubs.NewCooldownManager(count)
             end
         end
         row.RefreshLayout()
+        -- Edit Mode's name for the row: the global the template's systemNameString names.
+        row.systemNameString = info.nameString
+        _G[info.nameString] = info.title
         _G[info.name] = readOnly(row, "Cooldown Manager row")
     end
+    -- The game's Cooldown Manager settings window, closed (Stubs.ShowCooldownSettings opens it).
+    local settings = newRegion("Frame", _G.UIParent)
+    settings:Hide()
+    _G.CooldownViewerSettings = readOnly(settings, "Cooldown Manager settings")
+end
+
+-- The game's Cooldown Manager settings window opens (true) or closes, and tells EventRegistry.
+function Stubs.ShowCooldownSettings(shown)
+    state.rawFrames[_G.CooldownViewerSettings]:SetShown(shown)
+    Stubs.TriggerRegistry(shown and "CooldownViewerSettings.OnShow" or "CooldownViewerSettings.OnHide")
 end
 
 -- The row (its global name) rebuilds with `count` icons, as after a change in the game's Cooldown

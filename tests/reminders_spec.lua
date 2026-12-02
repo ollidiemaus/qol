@@ -425,6 +425,17 @@ describe("reminders", function()
         T.same(seen(ns), { ICONS.wellFed })
     end)
 
+    it("hides every reminder while solo, with that box ticked, and shows them again on joining a group", function()
+        local ns = start({ reminders = true, reminderWellFed = true, reminderHideSolo = true })
+        T.same(seen(ns), {})
+        Stubs.SetGroup(true)
+        Stubs.RunTimers()
+        T.same(seen(ns), { ICONS.wellFed })
+        Stubs.SetGroup(false)
+        Stubs.RunTimers()
+        T.same(seen(ns), {})
+    end)
+
     it("hides every reminder while dead or a ghost, by default, and shows them again once alive", function()
         local ns = start({ reminders = true, reminderWellFed = true })
         Stubs.SetCharacter({ dead = true }, "PLAYER_DEAD")
@@ -520,10 +531,10 @@ describe("reminders", function()
         local ns = start()
         local ticked = {}
         for _, key in ipairs({ "reminderHideResting", "reminderHideCombat", "reminderHideMounted",
-            "reminderHideDeadOrFlying", "reminderHideMaxLevel" }) do
+            "reminderHideDeadOrFlying", "reminderHideSolo", "reminderHideMaxLevel" }) do
             ticked[#ticked + 1] = ns.Options:Get(key)
         end
-        T.same(ticked, { false, false, false, true, true })
+        T.same(ticked, { false, false, false, true, false, true })
     end)
 
     it("hears a Hide reminders box's events only while it's ticked and a reminder is on", function()

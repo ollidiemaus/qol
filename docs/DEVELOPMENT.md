@@ -6,7 +6,7 @@ Notes for working on the addon. What it does for players is in the [README](../R
 
 | Folder | What's in it |
 |---|---|
-| `Core/` | Namespace and printing (`Init`), the event frame and unit listeners (`Events`), saved options with defaults and change watchers (`Options`), the saved data's version and migrations, and the character key `name-realm` (`SavedData`), deferred changes (`Later`), the hidden holder for hidden frames (`Hider`), what the back buttons and the rings share (`Buttons`: an action slot's look, override bindings), our windows' frame (`Window`: the settings), `/qol` (`Slash`) and startup (`Lifecycle`) |
+| `Core/` | Namespace and printing (`Init`), the event frame and unit listeners (`Events`), saved options with defaults and change watchers (`Options`), the saved data's version and migrations, and the character key `name-realm` (`SavedData`), deferred changes (`Later`), the hidden holder for hidden frames (`Hider`), what the back buttons and the rings share (`Buttons`: an action slot's look, override bindings), our windows' frame (`Window`: the settings), the hide conditions the reminders and the Cooldown Manager's rows share (`HideConditions`), `/qol` (`Slash`) and startup (`Lifecycle`) |
 | `Data/` | Static game data: `MapPins` (dungeon entrances, docks, portals; how it was made is at the top of the file), `GroupBuffs` (buffs' group versions and rival buffs, by name through `ns.CountingNames`, for the reminders and the tracked buffs) |
 | `Features/` | One file per feature: `Merchant`, `Quests`, `FasterAutoLoot`, `AuctionSaleSound`, `Tooltips`, `HideFrames` (also the chat buttons), `BuffTooltips` (the controller interface's tooltips for new buffs), `CombatLog`, `ChatClassColors`, `SortOnOpen`, `SetMarks` (equipment sets' icons in bags and bank), `MailBookmarks` (tabs on the Send Mail tab), `ClassHealthBars`, `DruidManaBar` (mana in bear and cat form), `GroupFrames` (tracked buffs on the group frames and the Group Frames page's game setting, Forever only), `ScreenEdge` (Edit Mode frames past the screen edge), `Minimap` (shape, positions, class colors and font sizes around the minimap, and the FPS and ping text), `MapPins`, `Viewport`, `ActionBars`, `ButtonBorders`, `CooldownManager` (the look of the game's Cooldown Manager, Forever only), `Reminders` (icons for missing buffs in a row of our own, Forever only), `BarPaging`, `RankUpgrades` (spells on the bars follow a learned rank, Forever only), `BackButtons` (the controller back buttons, Forever only), `FollowingBars` (controller bars that change with the stance, Forever only), `TriggerToggle` (a trigger pressed keeps its controller bar on, Forever only), `EquipmentSets` (the character window's equipment set tab: its list, Equip and Save, Forever only), `RingEntries` (what can go on a ring or a click casting binding, and what a character has of it), `Ring`, `RingPicker` (the editors' list and spell book page, the Ring and Click casting pages'), `RingEditor` (the settings' Ring page, `/qol ring`), `ClickCast` (bindings on unit frames), `ClickCastEditor` (the settings' Click casting page, `/qol click`), `ReloadCommand`, `HiddenSettings` (the hidden settings on the Graphics & Camera page) and `HiddenSettingsProbe` (`/qol probe`) |
 | `UI/` | `SettingsPage.lua`, a settings page (two columns, or rows across the page, tables, and key binding rows); `SettingsWindow.lua`, the window that `/qol` opens, with the list of pages in groups; `InfoPage.lua`, the information page under Options > AddOns, with a button that opens the window; `Settings.lua`, the pages built with them, in the list's order |
@@ -92,8 +92,10 @@ Forever beta. So:
   too, and in Forever's controller interface also away from the game's windows that have the
   controller (see [`dev/settings-window.md`](dev/settings-window.md)).
 - Hide frames by parenting them to `ns.Hider`'s holder instead of `Hide()` plus hooks; Blizzard's
-  own `Show()` calls then change nothing. One exception: Retail's mail icon, made
-  invisible in place (see [`dev/minimap.md`](dev/minimap.md)).
+  own `Show()` calls then change nothing. Two exceptions: Retail's mail icon, made
+  invisible in place (see [`dev/minimap.md`](dev/minimap.md)), and the Cooldown Manager's rows,
+  made see-through with alpha so that Edit Mode's own show and hide stay the game's (see
+  [`dev/bars-and-frames.md`](dev/bars-and-frames.md)).
 - Compare or compute with game values only after `ns.IsUsable(value)` (nil and secret values fail).
 - Register events through `ns.Events:On`; it skips events the client doesn't know.
   `ns.Events:Off(event, handler)` takes a handler away again and unregisters the event once none is
@@ -190,6 +192,12 @@ Forever beta. So:
   Nothing else tells when a row built new icons. It runs after the rebuild and only asks `ns.Later`
   for a pass; the pass reads `row.itemFramePool:EnumerateActive()` and sets one texture's alpha per
   icon. See [`dev/bars-and-frames.md`](dev/bars-and-frames.md).
+- Hiding the Cooldown Manager's rows: `SetAlpha` on the game's four row frames (a widget method;
+  the former alpha kept in a table of ours), through `ns.Later` in combat too, and `EventRegistry`
+  callbacks for Edit Mode and the game's Cooldown Manager settings opening and closing, under an
+  owner of ours, only while a Hide rows box is ticked; Edit Mode's own Opacity alpha is kept, not
+  fought. Nothing written, nothing hooked; the game's
+  own `SetShown` is left alone. See [`dev/bars-and-frames.md`](dev/bars-and-frames.md).
 - Classic Era's health bars, whose color the game doesn't lock: `HookScript("OnValueChanged")` on
   the player, target, target of target, focus and focus target bars, which only schedules the
   class color again (see the class-colored health bars in [`dev/bars-and-frames.md`](dev/bars-and-frames.md)).

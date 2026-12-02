@@ -49,6 +49,31 @@ the option off restores every border in our table, also on icons a row isn't sho
 the same rows, but the page and the feature are Forever's for now, so `WOW_PROJECT_ID` gates them.
 If the game loads `Blizzard_CooldownViewer` after QoL (`ADDON_LOADED`), the rows are picked up then.
 
+Hiding the Cooldown Manager's rows (the Hide rows table, same file) uses the hide conditions of
+`Core/HideConditions.lua`, which the reminders share: per row and condition an option
+(`cooldownHide<Row><Condition>`). While a ticked condition holds, the row's frame gets `SetAlpha(0)`,
+and its former alpha back, from a table of ours keyed by the row's name, once none does. Alpha, not
+`Hide()` or the hidden holder: the game's own `SetShown` (`CooldownViewerMixin:UpdateShownState`, from
+Edit Mode's visibility setting Always, In combat or Hidden) stays the game's, so a row it hides stays
+hidden and the two settings add up. Edit Mode does set a row's alpha, to its layout's Opacity
+(`EditModeCooldownViewerSystemMixin:UpdateSystemSettingOpacity`), whenever it applies a layout: at
+login and on a layout change (`EDIT_MODE_LAYOUTS_UPDATED`), on a spec change (the player's
+`PLAYER_SPECIALIZATION_CHANGED`) and in Edit Mode. So those events, heard only while a box is
+ticked, ask for a pass, and the pass takes any alpha other than our 0 as the game's: a hidden row
+with one keeps it as the alpha to put back and goes to 0 again, and a row that shows again keeps
+the game's alpha rather than ours from before. `SetAlpha` is a widget method, nothing is written on the row and nothing is hooked for it; the
+row isn't protected, so the pass runs in combat too (`ns.Later` with `true`), for a dismount or a
+group change mid-fight. The game shows every row while Edit Mode or its Cooldown Manager settings
+are open (`ShouldBeShown`), and so do we: the pass reads `EditModeManagerFrame:IsShown()` and
+`CooldownViewerSettings:IsVisible()`, as `ShouldBeShown` does (widget reads), and hears them open and close through
+`EventRegistry` (`EditMode.Enter`/`Exit`, `CooldownViewerSettings.OnShow`/`OnHide`) under an owner
+table of ours. A condition's events are heard only while one of its boxes is ticked, the
+`EventRegistry` callbacks only while any box is, so with nothing ticked the feature hears nothing.
+The alpha stays on a row across its rebuilds, as the row frame is the same. Hovering an invisible
+icon may still show its tooltip; turning the mouse off on the game's icons would mean touching them,
+so it's left. The page's column tooltips are the game's own names for the rows, read from each row's
+`systemNameString` (the global Edit Mode names it by), so they match Edit Mode in every locale.
+
 Reminders (`Features/Reminders.lua`, Forever only; the terms are in the glossary) touch no
 Blizzard frame. The reminder row is a plain frame of ours on `UIParent`, as big as its icons, with
 the mouse off, and its icons are pooled frames of ours, centred in it in the presets' order. It
@@ -83,13 +108,16 @@ row as well. `WEAPON_ENCHANT_CHANGED` (`BuffFrame` updates its weapon buffs on i
 `PLAYER_EQUIPMENT_CHANGED` refresh the row, registered only while a weapon buff preset is on, so a
 gear swap costs nothing with only Well Fed on.
 The Hide reminders checkboxes are `CONDITIONS` in the feature: an option, a test of the character's
-state and the events that say it may have changed. A refresh asks each ticked one; resting
+state and the events that say it may have changed; the tests and events of all but combat and
+maximum level are the shared hide conditions of `Core/HideConditions.lua`, which the Cooldown
+Manager's Hide rows use too, each feature with options of its own. A refresh asks each ticked one; resting
 (`IsResting`, `PLAYER_UPDATE_RESTING`), combat (`InCombatLockdown`, on the combat events the row
-hears anyway), mounted (`IsMounted`, `PLAYER_MOUNT_DISPLAY_CHANGED`) and dead or on a flight path
+hears anyway), mounted (`IsMounted`, `PLAYER_MOUNT_DISPLAY_CHANGED`), dead or on a flight path
 (`UnitIsDeadOrGhost` or `UnitOnTaxi`; `PLAYER_DEAD`, `PLAYER_ALIVE` (released, still a ghost),
 `PLAYER_UNGHOST`, and `PLAYER_CONTROL_LOST` and `_GAINED` for taking off and landing, plus
 `UPDATE_BONUS_ACTIONBAR`, on which the game's early-landing button asks `UnitOnTaxi`, in case it
-turns true only after control is lost; not yet checked in game) leave the row empty. The maximum
+turns true only after control is lost; not yet checked in game) and solo (`IsInGroup()` false: no
+category, so any group, a raid of one included; `GROUP_ROSTER_UPDATE`) leave the row empty. The maximum
 level one (`UnitLevel` against `GetMaxPlayerLevel`, `PLAYER_LEVEL_UP`) leaves out only the presets
 marked `experience`; it also takes the level the event names, as the game may update `UnitLevel`
 after it. A condition's events are heard only while its box is ticked and the row hears
