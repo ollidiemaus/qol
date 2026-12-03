@@ -99,6 +99,17 @@ _Avoid_: new mail icon (it shows for older unread mail too), mail indicator
 The higher of the player's home and world latency, shown next to the FPS.
 _Avoid_: latency (alone, as the game has two), lag, ms
 
+**Addon button**:
+Another addon's button at the minimap, made through LibDBIcon, such as Details' or Questie's. One its
+addon hides stays hidden. The addon compartment isn't one: it's a minimap element.
+_Avoid_: minimap icon, minimap button (the game's own buttons there are minimap elements), broker
+
+**Addon bar**:
+QoL's bar that collects the addon buttons from the minimap, in alphabetical order, placed by the player.
+Every addon button goes in it, a new one too, except those the player chose to keep at the minimap,
+the same on every character.
+_Avoid_: button bag, button bin, minimap bar
+
 ### Merchant
 
 **Junk**:
