@@ -152,19 +152,19 @@ learning a spell shows its reminder and ungreys its line. The page's own lines a
 as the list grows and reused: each shows the entry at its place, so removing one moves the rest up.
 The page doesn't scroll, so a very long list runs past the window's bottom.
 
-The reminder row is QoL's first mover, kept inside `Reminders.lua`; the addon bar has a second copy
-of it (see [`minimap.md`](minimap.md)), not yet shared.
-`Reminders.SetUnlocked(true)` (the page's Unlock button) shows three question-mark placeholders
-instead of the reminders, whatever is missing or withheld, and turns the row's mouse on; it is always
-movable and registered for drags, but `OnDragStart` moves it only while unlocked, and with the mouse
-off no drag reaches it. The drag's end saves the row's middle as an offset from `UIParent`'s, rounded
-to whole units (`reminderRowX`, `reminderRowY`, account-wide options with no default), and re-anchors
-it `CENTER` to `UIParent`'s `CENTER` there, so the place holds across resolutions and UI scales
-about the screen's middle. Unset (the default, and after `Reminders.ResetPosition`), the row sits in
-the middle of a mouse-less frame covering the screen's lower half, so the default follows the screen
-too. Locking (the button, or the settings window's `OnHide`, which the page hooks) ends a drag still
-going on, so a window closed mid-drag still saves. Nothing of this is protected, so moving works in
-combat as well. `reminderIconSize` (20 to 80, default 40) sizes the icons, and the overlay's reach
+The reminder row is placed with `Core/Mover.lua` (`ns.NewMover`), which the addon bar uses too (see
+[`minimap.md`](minimap.md)). The mover keeps the unlocked state from load on and takes its frame with
+`Attach` once the row is first made. `Reminders.SetUnlocked(true)` (the page's Unlock button) shows
+three question-mark placeholders instead of the reminders, whatever is missing or withheld, and turns
+the row's mouse on; it is always movable and registered for drags, but `OnDragStart` moves it only
+while unlocked, and with the mouse off no drag reaches it. The drag's end saves the row's middle as an
+offset from `UIParent`'s, rounded to whole units (`reminderRowX`, `reminderRowY`, account-wide options
+with no default), and re-anchors it `CENTER` to `UIParent`'s `CENTER` there, so the place holds across
+resolutions and UI scales about the screen's middle. Unset (the default, and after
+`Reminders.ResetPosition`), the row sits in the middle of a mouse-less frame covering the screen's
+lower half, so the default follows the screen too. Locking (the button, or the settings window's
+`OnHide`, which the page hooks) ends a drag still going on, so a window closed mid-drag still saves.
+Nothing of this is protected, so moving works in combat as well. `reminderIconSize` (20 to 80, default 40) sizes the icons, and the overlay's reach
 grows with it from the tracked buff's 8 and 7 at 40.
 
 Rank upgrades (`Features/RankUpgrades.lua`, the terms are in the glossary) touch no Blizzard frame:

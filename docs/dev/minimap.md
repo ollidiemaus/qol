@@ -198,7 +198,7 @@ the other clients. The fades are an
 `Alpha` animation of the bar (0.15 s in, 0.3 s out); a leave starts one `C_Timer.After(1)` that
 checks `bar:IsMouseOver()` (true over a held button too, since it's the bar's child) and does
 nothing when the mouse came back in between. The bar takes only the mouse's motion
-(`SetMouseMotionEnabled`), so clicks go through it. While unlocked, a mover frame in `HIGH` strata
+(`SetMouseMotionEnabled`), so clicks go through it. While unlocked, a handle frame in `HIGH` strata
 covers the bar and its buttons and takes the drag; the place saved is the bar's top-left corner as
 an offset from `UIParent`'s middle, so the bar grows right and down. Unset, it sits 24 units below
 the minimap's bottom-left corner, clear of a row of minimap elements there. Its numbers (the
@@ -208,11 +208,10 @@ minimap's (larger or smaller where Edit Mode scales the minimap); and a button w
 on the library's own show-on-mouse-over (`ShowOnEnter`) is at alpha 0 until the mouse is on the
 button itself, since the library shows those buttons on the minimap's `OnEnter`.
 
-The bar's mover is a second copy of the reminder row's (`dev/bars-and-frames.md`): the same unlocked
-and dragging flags, the drag saved as a rounded offset from `UIParent`'s middle, Reset clearing it,
-and locking when the settings window closes. It differs in the frame dragged (a mover on top of the
-buttons, which take the mouse themselves) and the point saved (the top-left corner, not the middle).
-The shared part isn't pulled out yet.
+The bar is placed with the reminder row's mover, `Core/Mover.lua` (`dev/bars-and-frames.md`): the
+drag saved as a rounded offset from `UIParent`'s middle, Reset clearing it, and locking when the
+settings window closes. The bar gives it a handle to drag (the highlight on top of the buttons,
+which take the mouse themselves) and `point = "TOPLEFT"`, so its top-left corner is what's saved.
 
 The settings are a page of their own after the Minimap page: the section and a list of a line per
 button don't fit below the minimap's table in the 600 (the Minimap page alone would be 678 high).

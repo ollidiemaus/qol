@@ -33,6 +33,7 @@ Core\Later.lua
 Core\Hider.lua
 Core\Buttons.lua
 Core\Window.lua
+Core\Mover.lua
 Core\HideConditions.lua
 
 Data\GroupBuffs.lua

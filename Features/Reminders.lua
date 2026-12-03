@@ -287,52 +287,14 @@ local function newIcon()
     return icon
 end
 
--- The mover state: placeholder icons, and the row takes the mouse to be dragged.
-local unlocked = false
-
--- Where the player put the row: its middle's offset from the screen's, in UIParent's units, saved
--- when a drag ends. Without one it sits in the middle of lowerHalf, a frame covering the screen's
--- lower half, so it stays there whatever the screen's size and scale.
-local function savedOffset()
-    local x, y = Options:Get(X_KEY), Options:Get(Y_KEY)
-    if type(x) == "number" and type(y) == "number" then return x, y end
-    return nil
-end
-
-local lowerHalf, dragging
-
--- Puts the row where savedOffset says: when it's made, when a drag ends, and when the offset changes.
-local function place()
-    if dragging or not row then return end
-    row:ClearAllPoints()
-    local x, y = savedOffset()
-    if x then
-        row:SetPoint("CENTER", UIParent, "CENTER", x, y)
-    else
-        row:SetPoint("CENTER", lowerHalf, "CENTER")
-    end
-end
-
-local function round(value)
-    return math.floor(value + 0.5)
-end
-
--- Saves where the drag left the row.
-local function saveDrag()
-    local x, y = row:GetCenter()
-    local middleX, middleY = UIParent:GetCenter()
-    if not (x and middleX) then return end
-    Options:Set(X_KEY, round(x - middleX))
-    Options:Set(Y_KEY, round(y - middleY))
-end
-
-local function stopDragging()
-    if not dragging then return end
-    row:StopMovingOrSizing()
-    dragging = false
-    saveDrag()
-    place()
-end
+-- Where the player put the row (Core/Mover.lua): its middle's offset from the screen's. Without one
+-- it sits in the middle of lowerHalf, a frame covering the screen's lower half, so it stays there
+-- whatever the screen's size and scale. In the mover state the row shows placeholder icons and
+-- takes the mouse to be dragged.
+local lowerHalf
+local mover = ns.NewMover({ xKey = X_KEY, yKey = Y_KEY, placeDefault = function(frame)
+    frame:SetPoint("CENTER", lowerHalf, "CENTER")
+end })
 
 -- The row is as big as its icons; it takes the mouse only while unlocked.
 local function newRow()
@@ -341,17 +303,8 @@ local function newRow()
     lowerHalf:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT")
     lowerHalf:EnableMouse(false)
     row = CreateFrame("Frame", nil, UIParent)
-    row:EnableMouse(unlocked)
-    row:SetMovable(true)
-    row:SetClampedToScreen(true)
-    row:RegisterForDrag("LeftButton")
-    row:SetScript("OnDragStart", function()
-        if not unlocked then return end
-        dragging = true
-        row:StartMoving()
-    end)
-    row:SetScript("OnDragStop", stopDragging)
-    place()
+    row:EnableMouse(mover:IsUnlocked())
+    mover:Attach(row)
     Reminders.row = row
 end
 
@@ -404,6 +357,7 @@ local laid = {}
 -- placeholders instead, whatever is missing.
 local function refresh()
     local count = 0
+    local unlocked = mover:IsUnlocked()
     local reminders = not unlocked and Options:Get(SWITCH) and due() or {}
     if unlocked then
         for index = 1, PLACEHOLDERS do
@@ -599,26 +553,19 @@ end
 -- The mover state, from the page's Unlock button; locking (the button again, or the settings window
 -- closing) ends a drag still going on.
 function Reminders.IsUnlocked()
-    return unlocked
+    return mover:IsUnlocked()
 end
 
 function Reminders.SetUnlocked(on)
-    on = on == true
-    if on == unlocked or not ns.IsForever() then return end
-    unlocked = on
-    if row then
-        if not on then stopDragging() end
-        row:EnableMouse(on)
-    end
+    if not ns.IsForever() or not mover:SetUnlocked(on) then return end
+    if row then row:EnableMouse(mover:IsUnlocked()) end
     schedule()
     changed()
 end
 
 -- Back to the middle of the screen's lower half.
 function Reminders.ResetPosition()
-    if row then stopDragging() end
-    Options:Set(X_KEY, nil)
-    Options:Set(Y_KEY, nil)
+    mover:Reset()
 end
 
 function Reminders:Init()
@@ -628,6 +575,5 @@ function Reminders:Init()
     for _, preset in ipairs(Reminders.PRESETS) do keys[#keys + 1] = preset.key end
     for _, condition in ipairs(CONDITIONS) do keys[#keys + 1] = condition.key end
     Options:Watch(keys, update)
-    Options:Watch({ X_KEY, Y_KEY }, place)
     update()
 end

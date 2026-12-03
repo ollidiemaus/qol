@@ -42,12 +42,17 @@ local CORNER = 16
 local BACKGROUND_INSET = 4
 local PADDING = { bronze = 12, transparent = 0 } -- between the bar's edge and its buttons
 
-local bar, mover, fade, fadeAlpha
+local bar, handle, fade, fadeAlpha
 local border = {}
--- The buttons in the bar: button -> { name, parent (the one it had) }.
+-- The buttons in the bar: button -> { name, parent and level (the ones it had) }.
 local held = {}
 local hooked = {}
-local placing, unlocked, dragging = false, false, false
+local placing = false
+-- Where the player put the bar (Core/Mover.lua): its top-left corner's offset from the screen's
+-- middle, or just below the minimap.
+local mover = ns.NewMover({ xKey = X_KEY, yKey = Y_KEY, point = "TOPLEFT", placeDefault = function(frame)
+    frame:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 0, -BELOW_MINIMAP)
+end })
 local registered -- the library whose new buttons we hear of
 
 local function library()
@@ -147,7 +152,7 @@ end
 local moves = 0
 
 local function hides()
-    return Options:Get(MOUSE_OVER_KEY) == true and not unlocked
+    return Options:Get(MOUSE_OVER_KEY) == true and not mover:IsUnlocked()
 end
 
 local function fadeTo(target)
@@ -181,42 +186,6 @@ local function left()
         if leave ~= moves or not hides() or bar:IsMouseOver() then return end
         fadeTo(0)
     end)
-end
-
-------------------------------------------------------------------------------------------------
--- Position
-
-local function place()
-    if dragging or not bar then return end
-    bar:ClearAllPoints()
-    local x, y = Options:Get(X_KEY), Options:Get(Y_KEY)
-    if type(x) == "number" and type(y) == "number" then
-        bar:SetPoint("TOPLEFT", UIParent, "CENTER", x, y)
-    else
-        bar:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 0, -BELOW_MINIMAP)
-    end
-end
-
-local function round(value)
-    return math.floor(value + 0.5)
-end
-
--- Saves where the drag left the bar's top-left corner.
-local function saveDrag()
-    local x, y = bar:GetCenter()
-    local middleX, middleY = UIParent:GetCenter()
-    if not (x and middleX) then return end
-    local width, height = bar:GetSize()
-    Options:Set(X_KEY, round(x - width / 2 - middleX))
-    Options:Set(Y_KEY, round(y + height / 2 - middleY))
-end
-
-local function stopDragging()
-    if not dragging then return end
-    bar:StopMovingOrSizing()
-    dragging = false
-    saveDrag()
-    place()
 end
 
 ------------------------------------------------------------------------------------------------
@@ -265,43 +234,35 @@ local function newBorder()
     rightSide:SetPoint("BOTTOMRIGHT", pieces.BOTTOMRIGHT, "TOPRIGHT")
 end
 
--- What the mouse drags while the bar is unlocked: a highlight over the bar and its buttons.
-local function newMover()
-    mover = CreateFrame("Frame", nil, bar)
-    mover:SetAllPoints(bar)
-    mover:SetFrameStrata("HIGH")
-    mover:EnableMouse(true)
-    mover:RegisterForDrag("LeftButton")
-    local highlight = mover:CreateTexture(nil, "OVERLAY")
-    highlight:SetAllPoints(mover)
+-- What the mouse drags while the bar is unlocked (the buttons take the mouse themselves): a
+-- highlight over the bar and its buttons, shown only then.
+local function newHandle()
+    handle = CreateFrame("Frame", nil, bar)
+    handle:SetAllPoints(bar)
+    handle:SetFrameStrata("HIGH")
+    handle:EnableMouse(true)
+    local highlight = handle:CreateTexture(nil, "OVERLAY")
+    highlight:SetAllPoints(handle)
     highlight:SetColorTexture(0.25, 0.6, 1, 0.35)
-    mover:SetScript("OnDragStart", function()
-        if not unlocked then return end
-        dragging = true
-        bar:StartMoving()
-    end)
-    mover:SetScript("OnDragStop", stopDragging)
-    mover:Hide()
-    AddonBar.mover = mover
+    handle:Hide()
+    AddonBar.handle = handle
 end
 
 local function newBar()
     bar = CreateFrame("Frame", nil, UIParent)
     bar:SetSize(1, 1)
-    bar:SetMovable(true)
-    bar:SetClampedToScreen(true)
     -- The mouse's motion only, for the mouse-over: clicks go through to what's below.
     bar:SetMouseMotionEnabled(true)
     bar:SetScript("OnEnter", entered)
     bar:SetScript("OnLeave", left)
     newBorder()
-    newMover()
+    newHandle()
     fade = bar:CreateAnimationGroup()
     fade:SetToFinalAlpha(true) -- no flash of the alpha before OnFinished sets it
     fadeAlpha = fade:CreateAnimation("Alpha")
     fade:SetScript("OnFinished", function(self) bar:SetAlpha(self.target or 1) end)
     bar:Hide()
-    place()
+    mover:Attach(bar, handle)
     showBorder()
     updateAlpha()
     AddonBar.bar = bar
@@ -418,16 +379,13 @@ end
 -- The mover state, from the page's Unlock button; locking (the button again, or the settings window
 -- closing) ends a drag still going on.
 function AddonBar.IsUnlocked()
-    return unlocked
+    return mover:IsUnlocked()
 end
 
 function AddonBar.SetUnlocked(on)
-    on = on == true
-    if on == unlocked then return end
-    unlocked = on
+    if not mover:SetUnlocked(on) then return end
     if bar then
-        if not on then stopDragging() end
-        mover:SetShown(on)
+        handle:SetShown(mover:IsUnlocked())
         updateAlpha()
     end
     changed()
@@ -435,9 +393,7 @@ end
 
 -- Back to just below the minimap.
 function AddonBar.ResetPosition()
-    if bar then stopDragging() end
-    Options:Set(X_KEY, nil)
-    Options:Set(Y_KEY, nil)
+    mover:Reset()
 end
 
 function AddonBar:Init()
@@ -449,7 +405,6 @@ function AddonBar:Init()
         layout()
     end)
     Options:Watch({ MOUSE_OVER_KEY }, updateAlpha)
-    Options:Watch({ X_KEY, Y_KEY }, place)
     findLibrary()
     if not registered then
         local function onLoaded()

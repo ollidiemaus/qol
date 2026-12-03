@@ -386,28 +386,28 @@ end
 
 describe("Addon bar position", function()
     -- UIParent's middle is at 960, 540; the bar of one button is 55 across with its bronze border.
-    it("moves only while unlocked, by a mover over it, and keeps its top-left corner", function()
+    it("moves only while unlocked, by a handle over it, and keeps its top-left corner", function()
         local ns = start({ addonBar = true }, { "Details" })
-        local mover = ns.AddonBar.mover
-        T.falsy(mover:IsShown())
+        local handle = ns.AddonBar.handle
+        T.falsy(handle:IsShown())
         ns.AddonBar.SetUnlocked(true)
         T.truthy(ns.AddonBar.IsUnlocked())
-        T.truthy(mover:IsShown())
-        T.truthy(mover:GetFrameStrata() == "HIGH", "over the buttons")
-        Stubs.DragTo(mover, 960 + 100, 540 - 50)
+        T.truthy(handle:IsShown())
+        T.truthy(handle:GetFrameStrata() == "HIGH", "over the buttons")
+        Stubs.DragTo(handle, 960 + 100, 540 - 50)
         -- Its middle at 1060, 490: its top-left corner at 1032.5, 517.5, rounded.
         T.eq(ns.Options:Get("addonBarX"), 73)
         T.eq(ns.Options:Get("addonBarY"), -22)
         T.same({ bar(ns):GetPoint(1) }, { "TOPLEFT", _G.UIParent, "CENTER", 73, -22 })
         ns.AddonBar.SetUnlocked(false)
-        T.falsy(mover:IsShown())
+        T.falsy(handle:IsShown())
         T.falsy(ns.AddonBar.IsUnlocked())
     end)
 
     it("doesn't move while locked", function()
         local ns = start({ addonBar = true }, { "Details" })
-        ns.AddonBar.mover:Show() -- even if the mover were there
-        Stubs.DragTo(ns.AddonBar.mover, 200, 200)
+        ns.AddonBar.handle:Show() -- even if the handle were there
+        Stubs.DragTo(ns.AddonBar.handle, 200, 200)
         T.eq(ns.Options:Get("addonBarX"), nil)
     end)
 
@@ -420,7 +420,7 @@ describe("Addon bar position", function()
     it("keeps its place across a reload", function()
         local ns = start({ addonBar = true }, { "Details" })
         ns.AddonBar.SetUnlocked(true)
-        Stubs.DragTo(ns.AddonBar.mover, 960 + 100, 540 - 50)
+        Stubs.DragTo(ns.AddonBar.handle, 960 + 100, 540 - 50)
         ns = reload({ "Details" })
         T.same({ bar(ns):GetPoint(1) }, { "TOPLEFT", _G.UIParent, "CENTER", 73, -22 })
         T.falsy(ns.AddonBar.IsUnlocked(), "locked after a reload")
