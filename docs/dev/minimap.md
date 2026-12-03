@@ -174,15 +174,19 @@ on the minimap with a local `updatePosition` (from `Show`, `Refresh`, `SetButton
 radius and its `PLAYER_LOGIN` handler), which can't be hooked and is redone by every version of the
 library, so the bar hooks each held button's `SetPoint` instead (`hooksecurefunc`, once per button):
 when the library anchors a held button, the bar lays itself out again, which puts the button back
-in its place. The bar's own anchoring sets a flag the hook ignores. `OnShow` and `OnHide` hooks lay
-it out again when an addon shows or hides its button (the library's `Show` and `Hide`, or the
-addon's own calls); a hidden button takes no place, and with none shown the bar hides. Every hook
-does nothing once the button isn't held.
+in its place. The bar's own anchoring sets a flag the hook ignores. Hooks on the button's `Show`,
+`Hide` and `SetShown` lay it out again when an addon shows or hides its button (the library's
+`Show`, `Hide` and `Refresh`, or the addon's own calls); a hidden button takes no place, and with
+none shown the bar hides. Not `OnShow` and `OnHide`: they don't run while the bar is hidden, so the
+only button shown again (`Refresh` places it before it shows it) would leave the bar hidden; the
+stubs' `SetShown` doesn't run them under a hidden parent either. Every hook does nothing once the
+button isn't held.
 
 A held button's drag is turned off with `RegisterForDrag()` and turned on again with
 `RegisterForDrag("LeftButton")`, the library's own registration, when it is given back. The library's
 `Lock` would do it too, but it writes `db.lock` into the addon's saved data. Giving a button back
-(the switch off, or In bar unticked) reparents it to the parent it had and calls the library's
+(the switch off, or In bar unticked) reparents it to the parent it had, puts back the frame level it
+had (a new parent can change it; the library set its own), and calls the library's
 `Refresh(name)`, which places it from the addon's `db.minimapPos` and shows or hides it by
 `db.hide`, as the addon alone would; on the square minimap it then follows `GetMinimapShape`.
 
@@ -198,7 +202,17 @@ nothing when the mouse came back in between. The bar takes only the mouse's moti
 covers the bar and its buttons and takes the drag; the place saved is the bar's top-left corner as
 an offset from `UIParent`'s middle, so the bar grows right and down. Unset, it sits 24 units below
 the minimap's bottom-left corner, clear of a row of minimap elements there. Its numbers (the
-gap, the padding, the band's width, the fades) are to be checked in game on Forever.
+gap, the padding, the band's width, the fades) are to be checked in game on Forever. So are two
+things the stubs don't model: in the bar, a button is drawn at `UIParent`'s scale, not the
+minimap's (larger or smaller where Edit Mode scales the minimap); and a button whose addon turned
+on the library's own show-on-mouse-over (`ShowOnEnter`) is at alpha 0 until the mouse is on the
+button itself, since the library shows those buttons on the minimap's `OnEnter`.
+
+The bar's mover is a second copy of the reminder row's (`dev/bars-and-frames.md`): the same unlocked
+and dragging flags, the drag saved as a rounded offset from `UIParent`'s middle, Reset clearing it,
+and locking when the settings window closes. It differs in the frame dragged (a mover on top of the
+buttons, which take the mouse themselves) and the point saved (the top-left corner, not the middle).
+The shared part isn't pulled out yet.
 
 The settings are a page of their own after the Minimap page: the section and a list of a line per
 button don't fit below the minimap's table in the 600 (the Minimap page alone would be 678 high).

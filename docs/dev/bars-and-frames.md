@@ -152,7 +152,8 @@ learning a spell shows its reminder and ungreys its line. The page's own lines a
 as the list grows and reused: each shows the entry at its place, so removing one moves the rest up.
 The page doesn't scroll, so a very long list runs past the window's bottom.
 
-The reminder row is QoL's first mover, kept inside `Reminders.lua` until a second feature needs one.
+The reminder row is QoL's first mover, kept inside `Reminders.lua`; the addon bar has a second copy
+of it (see [`minimap.md`](minimap.md)), not yet shared.
 `Reminders.SetUnlocked(true)` (the page's Unlock button) shows three question-mark placeholders
 instead of the reminders, whatever is missing or withheld, and turns the row's mouse on; it is always
 movable and registered for drags, but `OnDragStart` moves it only while unlocked, and with the mouse

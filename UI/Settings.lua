@@ -210,13 +210,14 @@ end
 -- on the left the bar's switch, buttons per row, border and mouse-over; on the right its Unlock (Lock
 -- while unlocked) and Reset position buttons; below both a table with a line per addon button of this
 -- session, its In bar checkbox unticked for one kept at the minimap, or a line saying there is none.
--- The lines are made as the list grows and reused, each showing the list's entry at its place, a
--- later one's out of combat.
+-- The lines are made as buttons appear and reused, each showing the button at its place, a later
+-- one's out of combat. Defaults ticks every In bar box again.
 local function buildAddonBar(page)
     local AddonBar = ns.AddonBar
     page:Header("left", L.SECTION_ADDON_BAR)
     page:Checkbox("left", "addonBar", L.ADDON_BAR, L.ADDON_BAR_TIP)
-    page:Slider("left", "addonBarPerRow", L.ADDON_BAR_PER_ROW, 1, 20, tostring, L.ADDON_BAR_PER_ROW_TIP)
+    page:Slider("left", "addonBarPerRow", L.ADDON_BAR_PER_ROW, AddonBar.MIN_PER_ROW, AddonBar.MAX_PER_ROW, tostring,
+        L.ADDON_BAR_PER_ROW_TIP)
     page:Dropdown("left", "addonBarBorder", L.ADDON_BAR_BORDER, {
         { value = "bronze", label = L.BORDER_BRONZE },
         { value = "transparent", label = L.BORDER_TRANSPARENT },
@@ -232,17 +233,17 @@ local function buildAddonBar(page)
     SettingsPanel.window.frame:HookScript("OnHide", function() AddonBar.SetUnlocked(false) end)
 
     local IN_BAR = 2
-    local list = page:Table({
+    local addonButtons = page:Table({
         { caption = L.ADDON_BUTTON, tooltip = L.ADDON_BUTTONS_TIP },
         { caption = L.ADDON_BAR_IN_BAR, width = 60, tooltip = L.ADDON_BAR_IN_BAR_TIP },
     }, L.ADDON_BUTTONS)
     local buttons, lines = AddonBar.Buttons(), 0
-    list:Line(L.ADDON_BUTTONS_NONE, L.ADDON_BUTTONS_TIP, {},
+    addonButtons:Line(L.ADDON_BUTTONS_NONE, L.ADDON_BUTTONS_TIP, {},
         { footer = true, shown = function() return #buttons == 0 end })
 
     local function buttonLine(index)
         local function entry() return buttons[index] or {} end
-        list:Line(function() return entry().name or "" end, L.ADDON_BAR_IN_BAR_TIP, {
+        addonButtons:Line(function() return entry().name or "" end, L.ADDON_BAR_IN_BAR_TIP, {
             [IN_BAR] = { kind = "checkbox", tooltip = L.ADDON_BAR_IN_BAR_TIP, key = {
                 get = function() return entry().inBar == true end,
                 set = function(on) AddonBar.SetInBar(entry().name, on) end,

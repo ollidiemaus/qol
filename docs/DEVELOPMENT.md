@@ -41,7 +41,9 @@ whole account; missing until the first one is added, so it needs no migration), 
 tracked buffs on the group frames, `{ spell, kind, on }` in the order added, for the whole account;
 missing until the first one is added, so it needs no migration), `junkList` (the Junk list's item
 IDs in the order added, for the whole account; not an option, so Defaults leaves it alone; missing
-until the first one is added, so it needs no migration), `probe` (the last `/qol probe`
+until the first one is added, so it needs no migration), `addonBarKept` (the addon buttons kept at
+the minimap instead of the addon bar, LibDBIcon name -> true, for the whole account; the page's
+Defaults empties it; missing until the first one is kept, so it needs no migration), `probe` (the last `/qol probe`
 report, which nothing reads; missing until it first runs, so it needs no migration), and
 `version`, the layout's version (`Core/SavedData.lua`, now 4). On `ADDON_LOADED`, before anything
 reads the file, `SavedData:Migrate` runs `MIGRATIONS[n]` for every version from the saved one up

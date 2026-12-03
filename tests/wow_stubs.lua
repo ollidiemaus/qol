@@ -64,12 +64,14 @@ local function newRegion(kind, parent, template)
         end
     end
     -- A frame's own OnShow and OnHide, then their hooks, run when it is shown or hidden (not those of
-    -- the frames under it).
+    -- the frames under it). As in the game, not while its parent doesn't show: it doesn't become
+    -- visible or invisible then.
     function region:SetShown(shown)
         checkShow(self)
         local was = self.shown
         self.shown = shown and true or false
         if was == self.shown then return end
+        if self.parent and not self.parent:IsVisible() then return end
         local name = self.shown and "OnShow" or "OnHide"
         if self.scripts[name] then self.scripts[name](self) end
         if self.hooks[name] then self.hooks[name](self) end

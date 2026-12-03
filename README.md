@@ -143,7 +143,7 @@ element back where the game has it.
 
 ### Addon bar
 
-Your other addons' minimap buttons gathered in a bar of their own, so the minimap's edge stays
+The buttons your other addons put at the minimap, gathered in a bar of their own, so the minimap's edge stays
 clear. Off until you tick **Addon bar** on its page (under Maps); every setting applies at once.
 
 - **Which buttons:** those addons make through the LibDBIcon library, which most addons with a

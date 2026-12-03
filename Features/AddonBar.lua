@@ -1,8 +1,8 @@
 local _, ns = ...
 local Options = ns.Options
 
--- The addon bar: a bar of our own on UIParent that holds the addon buttons, the minimap buttons
--- other addons make through LibDBIcon-1.0, in rows of "Buttons per row", sorted by their library
+-- The addon bar: a bar of our own on UIParent that holds the addon buttons, the buttons other
+-- addons put at the minimap through LibDBIcon-1.0, in rows of "Buttons per row", sorted by their library
 -- name. Only LibDBIcon's buttons: without the library (no addon loaded it) there is nothing to hold.
 -- The buttons there at login are taken first, later ones as the library makes them
 -- (LibDBIcon_IconCreated). The player keeps a button at the minimap by its name
@@ -11,7 +11,7 @@ local Options = ns.Options
 -- Taking a button reparents it to the bar and anchors it at its place in the grid. The library
 -- places its buttons on the minimap again on its own (show, refresh, login, its radius), so a
 -- SetPoint hook on each held button puts it back in the bar. A button its addon hides takes no
--- place; its OnShow and OnHide lay the bar out again. Its drag is unregistered while held, which
+-- place; hooks on its Show, Hide and SetShown lay the bar out again. Its drag is unregistered while held, which
 -- writes nothing to the addon's saved data (the library's Lock would). Giving a button back returns
 -- it to the minimap and lets the library place it from the addon's saved position (Refresh).
 -- These are other addons' frames, not Blizzard's, and none is protected: all of it runs in combat
@@ -54,24 +54,32 @@ local function library()
     return LibStub and LibStub(LIBRARY, true) or nil
 end
 
--- The buttons kept at the minimap, by name.
-local function kept()
-    local db = ns.db
-    if type(db.addonBarKept) ~= "table" then db.addonBarKept = {} end
-    return db.addonBarKept
+-- Whether the player keeps a button at the minimap. QoLDB.addonBarKept is missing until the first
+-- one is kept; something else there (a newer QoL's) is left alone and keeps none.
+local function isKept(name)
+    local set = ns.db.addonBarKept
+    return type(set) == "table" and set[name] == true
 end
 
 local function wanted(name)
-    return Options:Get(SWITCH) == true and kept()[name] ~= true
+    return Options:Get(SWITCH) == true and not isKept(name)
+end
+
+local function byName(first, second)
+    if first:lower() ~= second:lower() then return first:lower() < second:lower() end
+    return first < second
 end
 
 local function style()
     return Options:Get(BORDER_KEY) == "transparent" and "transparent" or "bronze"
 end
 
+-- Buttons per row: the page's slider gives MIN_PER_ROW to MAX_PER_ROW.
+AddonBar.MIN_PER_ROW, AddonBar.MAX_PER_ROW = 1, 20
+
 local function perRow()
-    local count = tonumber(Options:Get(PER_ROW_KEY)) or 8
-    return math.max(1, math.min(20, math.floor(count)))
+    local count = tonumber(Options:Get(PER_ROW_KEY)) or Options:GetDefault(PER_ROW_KEY)
+    return math.max(AddonBar.MIN_PER_ROW, math.min(AddonBar.MAX_PER_ROW, math.floor(count)))
 end
 
 -- Who hears of changes to the buttons, the In bar choices or the mover state (the page).
@@ -88,10 +96,8 @@ end
 ------------------------------------------------------------------------------------------------
 -- Layout
 
-local function byName(a, b)
-    local first, second = held[a].name, held[b].name
-    if first:lower() ~= second:lower() then return first:lower() < second:lower() end
-    return first < second
+local function heldByName(a, b)
+    return byName(held[a].name, held[b].name)
 end
 
 -- Puts the shown buttons in rows, sorted by name, and sizes the bar around them; hides it when
@@ -106,7 +112,7 @@ local function layout()
         bar:Hide()
         return
     end
-    table.sort(shown, byName)
+    table.sort(shown, heldByName)
     local cellWidth, cellHeight = 0, 0
     for _, button in ipairs(shown) do
         cellWidth = math.max(cellWidth, button:GetWidth())
@@ -312,8 +318,14 @@ local function hook(button)
     hooksecurefunc(button, "SetPoint", function()
         if held[button] and not placing then layout() end
     end)
-    button:HookScript("OnShow", function() if held[button] then layout() end end)
-    button:HookScript("OnHide", function() if held[button] then layout() end end)
+    -- The calls, not OnShow and OnHide: those don't run while the bar is hidden (its only shown
+    -- button hidden), so a button shown then would never show the bar again.
+    local function relayout()
+        if held[button] then layout() end
+    end
+    hooksecurefunc(button, "Show", relayout)
+    hooksecurefunc(button, "Hide", relayout)
+    hooksecurefunc(button, "SetShown", relayout)
     button:HookScript("OnEnter", function() if held[button] then entered() end end)
     button:HookScript("OnLeave", function() if held[button] then left() end end)
 end
@@ -321,7 +333,7 @@ end
 local function take(button, name)
     if held[button] then return end
     if not bar then newBar() end
-    held[button] = { name = name, parent = button:GetParent() }
+    held[button] = { name = name, parent = button:GetParent(), level = button:GetFrameLevel() }
     hook(button)
     button:SetParent(bar)
     button:RegisterForDrag()
@@ -331,6 +343,8 @@ local function giveBack(button, name)
     local info = held[button]
     held[button] = nil
     button:SetParent(info.parent or Minimap)
+    -- A new parent can give it another frame level; the library set its own when it made it.
+    button:SetFrameLevel(info.level)
     button:RegisterForDrag("LeftButton")
     local lib = library()
     if lib.Refresh then
@@ -384,18 +398,19 @@ function AddonBar.Buttons()
     local list = {}
     if not lib then return list end
     for _, name in ipairs(lib:GetButtonList()) do
-        list[#list + 1] = { name = name, inBar = kept()[name] ~= true }
+        list[#list + 1] = { name = name, inBar = not isKept(name) }
     end
-    table.sort(list, function(a, b)
-        if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower() end
-        return a.name < b.name
-    end)
+    table.sort(list, function(a, b) return byName(a.name, b.name) end)
     return list
 end
 
--- Keeps a button at the minimap (on false) or lets it go in the bar again.
+-- Keeps a button at the minimap (on false) or lets it go in the bar again. The set is made with the
+-- first button kept; one that isn't a table (a newer QoL's) is left alone.
 function AddonBar.SetInBar(name, on)
-    kept()[name] = (not on) or nil
+    local db = ns.db
+    if db.addonBarKept == nil and not on then db.addonBarKept = {} end
+    if type(db.addonBarKept) ~= "table" then return end
+    db.addonBarKept[name] = (not on) or nil
     sync()
     changed()
 end
