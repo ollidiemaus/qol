@@ -11,6 +11,7 @@ local SAME = {
     MINIMAP_PERFORMANCE_PING = true, MINIMAP_OFFSET_Y = true, PERFORMANCE_SHOW_FPS = true,
     PERFORMANCE_SHOW_PING = true, GROUP_SYSTEM = true, MINIMAP_ELEMENT = true, FLIP_HORIZONTAL = true, BACK_BUTTON_ON_BAR = true,
     THREAT_COLORS_NORMAL = true, THREAT_COLORS_TANK = true,
+    ADDON_BUTTON = true, BORDER_TRANSPARENT = true, SECTION_ADDON_BAR_POSITION = true,
 }
 
 -- Strings in English only: the probe's developer output, and the Draw distance section for now.

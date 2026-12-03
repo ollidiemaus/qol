@@ -56,6 +56,7 @@ Features\Threat.lua
 Features\GroupFrames.lua
 Features\ScreenEdge.lua
 Features\Minimap.lua
+Features\AddonBar.lua
 Features\MapPins.lua
 Features\Viewport.lua
 Features\ActionBars.lua

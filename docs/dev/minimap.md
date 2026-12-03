@@ -158,3 +158,49 @@ or shift). Two extra lines, indented below their element, are there only while t
 text's Hide its frame while it's at its default spot, and FPS and ping's Show while it isn't
 hidden. The table keeps room for every line, so the page doesn't move when one comes or goes; on
 Forever it is the page's tallest state that has to fit the 600.
+
+## Addon bar
+
+`Features/AddonBar.lua` holds the addon buttons, LibDBIcon-1.0's buttons, in a bar of ours on
+`UIParent`. It finds the library through `LibStub("LibDBIcon-1.0", true)` at login, or on a later
+`ADDON_LOADED` while no addon has loaded it yet; QoL ships no library. It takes the buttons in
+`GetButtonList()` and registers for `LibDBIcon_IconCreated` (through the library's CallbackHandler,
+which a newer copy of the library keeps) for the ones made later. No scanning of the minimap's
+children: a frame an addon puts there by itself isn't an addon button.
+
+These are other addons' frames, not Blizzard's, and none of them is protected, so the taint rules
+don't apply and nothing waits for combat: everything runs at once. The library places its buttons
+on the minimap with a local `updatePosition` (from `Show`, `Refresh`, `SetButtonToPosition`, its
+radius and its `PLAYER_LOGIN` handler), which can't be hooked and is redone by every version of the
+library, so the bar hooks each held button's `SetPoint` instead (`hooksecurefunc`, once per button):
+when the library anchors a held button, the bar lays itself out again, which puts the button back
+in its place. The bar's own anchoring sets a flag the hook ignores. `OnShow` and `OnHide` hooks lay
+it out again when an addon shows or hides its button (the library's `Show` and `Hide`, or the
+addon's own calls); a hidden button takes no place, and with none shown the bar hides. Every hook
+does nothing once the button isn't held.
+
+A held button's drag is turned off with `RegisterForDrag()` and turned on again with
+`RegisterForDrag("LeftButton")`, the library's own registration, when it is given back. The library's
+`Lock` would do it too, but it writes `db.lock` into the addon's saved data. Giving a button back
+(the switch off, or In bar unticked) reparents it to the parent it had and calls the library's
+`Refresh(name)`, which places it from the addon's `db.minimapPos` and shows or hides it by
+`db.hide`, as the addon alone would; on the square minimap it then follows `GetMinimapShape`.
+
+The bronze border is `Media/MinimapSquareBorder.tga` cut into nine pieces: its outer 48 of 512
+pixels hold the band and its rounded corners, drawn 16 units wide, so the band keeps its width
+whatever the bar's size. It ships with QoL, so every client has it; Forever's own metal frame
+atlases (`UI-Frame-Metal-*`, which Forever draws in bronze) would look different, or not exist, on
+the other clients. The fades are an
+`Alpha` animation of the bar (0.15 s in, 0.3 s out); a leave starts one `C_Timer.After(1)` that
+checks `bar:IsMouseOver()` (true over a held button too, since it's the bar's child) and does
+nothing when the mouse came back in between. The bar takes only the mouse's motion
+(`SetMouseMotionEnabled`), so clicks go through it. While unlocked, a mover frame in `HIGH` strata
+covers the bar and its buttons and takes the drag; the place saved is the bar's top-left corner as
+an offset from `UIParent`'s middle, so the bar grows right and down. Unset, it sits 24 units below
+the minimap's bottom-left corner, clear of a row of minimap elements there. Its numbers (the
+gap, the padding, the band's width, the fades) are to be checked in game on Forever.
+
+The settings are a page of their own after the Minimap page: the section and a list of a line per
+button don't fit below the minimap's table in the 600 (the Minimap page alone would be 678 high).
+The list's lines are made as buttons appear and reused, like the Junk list's; the page has room for
+about a dozen before it would scroll.

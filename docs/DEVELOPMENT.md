@@ -243,7 +243,7 @@ Each file holds the design notes of one part of the addon. Read the one for the 
 - [`dev/bars-and-frames.md`](dev/bars-and-frames.md): the action bar flip, button borders, the Cooldown Manager's icon borders, reminders, class-colored health bars, the druid mana bar, the threat badges, frames past the screen edge, portrait hit text, the frames QoL hides, quests on Classic Era
 - [`dev/group-frames.md`](dev/group-frames.md): the Group Frames page: tracked buffs, hiding the raid manager, the game's buffs checkbox
 - [`dev/tooltips-chat-bags-mail.md`](dev/tooltips-chat-bags-mail.md): the combat log, the vendor price line and tooltip IDs, the buff tooltips, chat class colors, faster auto loot, the auction sale sound, Sort on open, set marks, the mail bookmarks
-- [`dev/minimap.md`](dev/minimap.md): the square minimap and its border, button positions, class colors and font sizes, the FPS and ping text
+- [`dev/minimap.md`](dev/minimap.md): the square minimap and its border, button positions, class colors and font sizes, the FPS and ping text, the addon bar
 - [`dev/controller.md`](dev/controller.md): bar paging, the back buttons and their bindings, following bars, the trigger toggle, the equipment set tab, the Controller and Back buttons pages
 - [`dev/rings.md`](dev/rings.md): the rings: secure choice, saved data, the Ring page and its editor, the textures
 - [`dev/click-casting.md`](dev/click-casting.md): click casting: its engine, the unit frames it wraps, the Click casting page

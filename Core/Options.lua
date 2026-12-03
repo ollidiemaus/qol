@@ -86,6 +86,14 @@ local DEFAULTS = {
     minimapMailOffsetY = 0,
     minimapCalendar = "default", -- the calendar button: "default" (the game's spot) or "hidden"
 
+    -- The addon bar. Its position, addonBarX and addonBarY (its top-left corner's offset from the
+    -- screen's middle), has no default: unset, the bar sits just below the minimap. The addon
+    -- buttons kept at the minimap are QoLDB.addonBarKept.
+    addonBar = false,
+    addonBarPerRow = 8, -- 1 to 20
+    addonBarBorder = "bronze", -- "bronze" or "transparent"
+    addonBarMouseOver = false,
+
     mapDungeons = false,
     mapTravel = false,
 
