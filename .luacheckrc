@@ -83,7 +83,7 @@ read_globals = {
     "GetNumLootItems", "LootSlot", "GetTime",
     -- Auction sales
     "PlaySoundFile", "ERR_AUCTION_SOLD_S",
-    "GetAddOnMetadata", "IsAddOnLoaded", "IsMacClient", "GetBuildInfo",
+    "GetAddOnMetadata", "IsAddOnLoaded", "IsMacClient", "GetBuildInfo", "issecurevariable",
     -- Namespaces
     "Enum", "C_ActionBar", "C_AddOns", "C_Container", "C_CVar", "C_EquipmentSet", "C_EventUtils", "C_GossipInfo", "C_Item", "C_Map", "C_MerchantFrame",
     "C_InputInterfaceStyle", "C_KeyBindings", "C_Texture", "C_Timer", "C_XMLUtil",

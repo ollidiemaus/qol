@@ -3,7 +3,8 @@ local Stubs = require("wow_stubs")
 local describe, it = T.describe, T.it
 
 -- Loads QoL with LibDBIcon and the named addon buttons (made as their addons load, before login),
--- then logs in. options.client: another client; options.noLibrary: no addon loaded LibDBIcon.
+-- then logs in. options.client: another client; options.noLibrary: no addon loaded LibDBIcon;
+-- options.own: buttons addons make on their own, name -> Stubs.NewOwnAddonButton's options.
 local function start(savedOptions, names, options)
     options = options or {}
     local ns = Stubs.LoadAddon({ client = options.client })
@@ -11,12 +12,17 @@ local function start(savedOptions, names, options)
         Stubs.LoadLibDBIcon()
         for _, name in ipairs(names or {}) do Stubs.NewAddonButton(name, options.dbs and options.dbs[name]) end
     end
+    for name, own in pairs(options.own or {}) do Stubs.NewOwnAddonButton(name, own) end
     Stubs.Login(savedOptions)
     return ns
 end
 
 local function lib() return _G.LibStub("LibDBIcon-1.0") end
-local function button(name) return lib():GetMinimapButton(name) end
+-- A LibDBIcon button by its library name, else a button made without the library by its frame name.
+local function button(name)
+    local library = _G.LibStub and _G.LibStub("LibDBIcon-1.0", true)
+    return library and library:GetMinimapButton(name) or _G[name]
+end
 local function bar(ns) return ns.AddonBar.bar end
 
 -- Turns an option on (or sets it) as the settings page does, and lets the change run.
@@ -43,12 +49,14 @@ local function seen(ns)
     local frame = bar(ns)
     if not frame or not frame:IsShown() then return {} end
     local shown = {}
-    for name in pairs(lib().objects) do
-        local place = slot(ns, name)
+    for _, child in ipairs({ frame:GetChildren() }) do
+        local name = child:GetName() and (child:GetName():gsub("^LibDBIcon10_", ""))
+        local place = name and slot(ns, name)
         if place and button(name):IsShown() then shown[#shown + 1] = { name = name, x = place[1], y = place[2] } end
     end
     table.sort(shown, function(a, b)
-        if a.y ~= b.y then return a.y > b.y end
+        -- One row: a smaller button sits centred in its cell, a little lower.
+        if math.abs(a.y - b.y) > 2 then return a.y > b.y end
         return a.x < b.x
     end)
     local names = {}
@@ -459,7 +467,8 @@ end)
 describe("Addon buttons kept at the minimap", function()
     it("lists this session's buttons by name, each in the bar unless kept", function()
         local ns = start({ addonBar = true }, { "questie", "Details" })
-        T.same(ns.AddonBar.Buttons(), { { name = "Details", inBar = true }, { name = "questie", inBar = true } })
+        T.same(ns.AddonBar.Buttons(), { { name = "Details", label = "Details", inBar = true },
+            { name = "questie", label = "questie", inBar = true } })
     end)
 
     it("sends a button back to the minimap when taken out, and into the bar again", function()
@@ -471,7 +480,7 @@ describe("Addon buttons kept at the minimap", function()
         T.eq(button("Questie").db.minimapPos, 90, "its addon saved the new spot")
         T.same(seen(ns), { "Details" })
         T.same(_G.QoLDB.addonBarKept, { Questie = true })
-        T.same(ns.AddonBar.Buttons()[2], { name = "Questie", inBar = false })
+        T.same(ns.AddonBar.Buttons()[2], { name = "Questie", label = "Questie", inBar = false })
         ns.AddonBar.SetInBar("Questie", true)
         T.same(seen(ns), { "Details", "Questie" })
         T.same(_G.QoLDB.addonBarKept, {})
@@ -485,7 +494,8 @@ describe("Addon buttons kept at the minimap", function()
         T.truthy(atMinimap("Questie"))
         T.same(seen(ns), { "Details" })
         T.same(_G.QoLDB.addonBarKept, { Questie = true, OldAddon = true })
-        T.same(ns.AddonBar.Buttons(), { { name = "Details", inBar = true }, { name = "Questie", inBar = false } })
+        T.same(ns.AddonBar.Buttons(), { { name = "Details", label = "Details", inBar = true },
+            { name = "Questie", label = "Questie", inBar = false } })
     end)
 
     it("saves nothing until a button is kept, and leaves a saved value it doesn't understand alone", function()
@@ -519,6 +529,213 @@ describe("Addon buttons kept at the minimap", function()
         local ns = start({ addonBar = true }, { "Details" })
         ns.AddonBar.SetInBar("Details", false)
         T.falsy(bar(ns):IsShown())
+    end)
+end)
+
+-- Buttons addons make on their own minimap, without LibDBIcon: Zygor's at load, CheapUpgrades' on
+-- PLAYER_LOGIN, OpenMap's (made the same way) by tests after login.
+local ZYGOR = "ZygorGuidesViewerMapIcon"
+local CHEAP = "CheapUpgradesMinimapButton"
+local OPENMAP = "OpenMapMinimapButton"
+-- Points on the minimap (the nil frame: Stubs.NewOwnAddonButton and ownSpot fill it in).
+local ZYGOR_SPOT = { "TOPLEFT", nil, "TOPLEFT", 3, -4 }
+local CHEAP_SPOT = { "CENTER", nil, "CENTER", 52, -80 }
+
+local function zygor(extra)
+    local options = { addon = "ZygorGuidesViewerForever", title = "|cffe3a003Zygor|r Guides Viewer" }
+    for key, value in pairs(extra or {}) do options[key] = value end
+    return options
+end
+local function cheap()
+    return { addon = "CheapUpgrades", title = "CheapUpgrades", width = 31, height = 31, at = "login" }
+end
+
+-- Asserts that a button made without the library is where its addon put it: on the minimap, at
+-- point (its relative frame the minimap when unset).
+local function ownSpot(name, point)
+    local frame = _G[name]
+    T.eq(frame:GetParent(), _G.Minimap, name .. " is on the minimap")
+    T.eq(frame:GetNumPoints(), 1, name .. " has one point")
+    T.same({ frame:GetPoint(1) }, { point[1], point[2] or _G.Minimap, point[3], point[4], point[5] })
+end
+
+describe("Addon buttons made without LibDBIcon", function()
+    it("go in the bar with the LibDBIcon ones, in one list sorted by their addon's title", function()
+        local ns = start({ addonBar = true }, { "Details", "Questie" },
+            { own = { [ZYGOR] = zygor(), [CHEAP] = cheap(), AaaMinimapButton = { addon = "Aaa", title = "Zzz" } } })
+        T.same(seen(ns), { CHEAP, "Details", "Questie", ZYGOR, "AaaMinimapButton" })
+        T.same(ns.AddonBar.Buttons(), {
+            { name = CHEAP, label = "CheapUpgrades", inBar = true },
+            { name = "Details", label = "Details", inBar = true },
+            { name = "Questie", label = "Questie", inBar = true },
+            { name = ZYGOR, label = "Zygor Guides Viewer", inBar = true },
+            { name = "AaaMinimapButton", label = "Zzz", inBar = true },
+        })
+    end)
+
+    it("are listed under their frame name when their addon can't be told", function()
+        local ns = start({ addonBar = true }, nil, { own = { [OPENMAP] = { addon = "OpenMap" } } })
+        T.same(ns.AddonBar.Buttons(), { { name = OPENMAP, label = OPENMAP, inBar = true } })
+    end)
+
+    it("are taken when their addon makes them on PLAYER_LOGIN after QoL's handler", function()
+        local ns = start({ addonBar = true }, nil, { own = { [CHEAP] = cheap() } })
+        T.same(seen(ns), { CHEAP })
+    end)
+
+    it("are taken about two seconds after login when made later in the login", function()
+        local ns = start({ addonBar = true }, { "Details" })
+        Stubs.NewOwnAddonButton(OPENMAP, { addon = "OpenMap" })
+        Stubs.RunTimers()
+        T.same(seen(ns), { "Details" })
+        Stubs.AdvanceTime()
+        T.same(seen(ns), { "Details", OPENMAP })
+    end)
+
+    it("are taken when a load-on-demand addon loads after login, and not before", function()
+        local ns = start({ addonBar = true }, { "Details" })
+        Stubs.AdvanceTime()
+        Stubs.NewOwnAddonButton(OPENMAP, { addon = "OpenMap" })
+        Stubs.RunTimers()
+        T.same(seen(ns), { "Details" })
+        Stubs.Fire("ADDON_LOADED", "OpenMap")
+        Stubs.RunTimers()
+        T.same(seen(ns), { "Details", OPENMAP })
+    end)
+
+    it("are collected without LibDBIcon", function()
+        local ns = start({ addonBar = true }, nil, { noLibrary = true, own = { [ZYGOR] = zygor() } })
+        T.same(seen(ns), { ZYGOR })
+        T.same(ns.AddonBar.Buttons(), { { name = ZYGOR, label = "Zygor Guides Viewer", inBar = true } })
+    end)
+
+    it("stay in the bar when their addon places them on the minimap again", function()
+        local ns = start({ addonBar = true }, { "Details" }, { own = { [CHEAP] = cheap() } })
+        local before = slot(ns, CHEAP)
+        _G[CHEAP]:ClearAllPoints()
+        _G[CHEAP]:SetPoint("CENTER", _G.Minimap, "CENTER", -80, 52)
+        T.same(slot(ns, CHEAP), before)
+    end)
+
+    it("take no place while their addon hides them, and the bar hides with none shown", function()
+        local ns = start({ addonBar = true }, nil, { own = { [ZYGOR] = zygor(), [CHEAP] = cheap() } })
+        _G[ZYGOR]:Hide()
+        T.same(seen(ns), { CHEAP })
+        T.same(slot(ns, CHEAP), { 12, -12 })
+        _G[CHEAP]:Hide()
+        T.falsy(bar(ns):IsShown())
+        _G[ZYGOR]:Show()
+        T.same(seen(ns), { ZYGOR })
+    end)
+
+    it("don't move when dragged in the bar, and click as at the minimap", function()
+        local ns = start({ addonBar = true }, nil, { own = { [ZYGOR] = zygor() } })
+        local before = slot(ns, ZYGOR)
+        Stubs.DragTo(_G[ZYGOR], 100, 100)
+        T.same(slot(ns, ZYGOR), before)
+        T.eq(_G[ZYGOR].center, nil, "not moved")
+        _G[ZYGOR]:Click()
+        T.same(Stubs.state().addonButtonClicks, { { ZYGOR, "LeftButton" } })
+    end)
+
+    it("keep working through combat", function()
+        local ns = start({ addonBar = true }, nil, { own = { [ZYGOR] = zygor() } })
+        Stubs.AdvanceTime()
+        Stubs.SetCombat(true)
+        Stubs.NewOwnAddonButton(OPENMAP, { addon = "OpenMap" })
+        Stubs.Fire("ADDON_LOADED", "OpenMap")
+        Stubs.RunTimers()
+        _G[ZYGOR]:Hide()
+        T.same(seen(ns), { OPENMAP })
+        Stubs.SetCombat(false)
+    end)
+
+    it("go back where their addon had them when the bar is unticked, and in again", function()
+        local ns = start({ addonBar = true }, nil, { own = { [ZYGOR] = zygor({ point = ZYGOR_SPOT }), [CHEAP] = cheap() } })
+        set(ns, "addonBar", false)
+        ownSpot(ZYGOR, ZYGOR_SPOT)
+        ownSpot(CHEAP, CHEAP_SPOT)
+        T.eq(_G[ZYGOR]:GetFrameLevel(), 8)
+        T.eq(_G[ZYGOR].dragButtons.LeftButton, true, "dragged as without QoL")
+        Stubs.DragTo(_G[ZYGOR], 100, 100)
+        T.same(_G[ZYGOR].center, { 100, 100 }, "its addon moves it again")
+        set(ns, "addonBar", true)
+        T.same(seen(ns), { CHEAP, ZYGOR })
+    end)
+
+    it("aren't saved by the game's layout cache at their spot in the bar, and are again when given back", function()
+        local ns = start(nil, nil, { own = { [ZYGOR] = zygor({ point = ZYGOR_SPOT }) } })
+        Stubs.DragTo(_G[ZYGOR], 100, 100) -- the player placed it on the minimap before
+        T.truthy(_G[ZYGOR]:IsUserPlaced())
+        set(ns, "addonBar", true)
+        T.falsy(_G[ZYGOR]:IsUserPlaced(), "the cache would save the bar's spot at logout")
+        set(ns, "addonBar", false)
+        T.truthy(_G[ZYGOR]:IsUserPlaced(), "where the player put it stays saved")
+    end)
+
+    it("are kept at the minimap by frame name, across a reload", function()
+        local own = { [ZYGOR] = zygor({ point = ZYGOR_SPOT }), [CHEAP] = cheap() }
+        local ns = start({ addonBar = true }, nil, { own = own })
+        ns.AddonBar.SetInBar(ZYGOR, false)
+        ownSpot(ZYGOR, ZYGOR_SPOT)
+        T.same(_G.QoLDB.addonBarKept, { [ZYGOR] = true })
+        T.same(seen(ns), { CHEAP })
+        T.same(ns.AddonBar.Buttons()[2], { name = ZYGOR, label = "Zygor Guides Viewer", inBar = false })
+        local saved = _G.QoLDB
+        ns = Stubs.LoadAddon()
+        for name, options in pairs(own) do Stubs.NewOwnAddonButton(name, options) end
+        _G.QoLDB = saved
+        Stubs.Fire("ADDON_LOADED", "QoL")
+        Stubs.Fire("PLAYER_LOGIN")
+        Stubs.RunTimers()
+        Stubs.AdvanceTime()
+        ownSpot(ZYGOR, ZYGOR_SPOT)
+        T.same(seen(ns), { CHEAP })
+        ns.AddonBar.SetInBar(ZYGOR, true)
+        T.same(seen(ns), { CHEAP, ZYGOR })
+    end)
+
+    it("aren't taken twice by scanning again", function()
+        local ns = start({ addonBar = true }, nil, { own = { [ZYGOR] = zygor({ point = ZYGOR_SPOT }), [CHEAP] = cheap() } })
+        ns.AddonBar.SetInBar(CHEAP, false)
+        Stubs.Fire("ADDON_LOADED", "Something")
+        Stubs.Fire("ADDON_LOADED", "SomethingElse")
+        Stubs.RunTimers()
+        Stubs.AdvanceTime()
+        T.same(seen(ns), { ZYGOR })
+        T.eq(_G[CHEAP]:GetParent(), _G.Minimap, "a kept one stays kept")
+        T.eq(#ns.AddonBar.Buttons(), 2)
+        set(ns, "addonBar", false)
+        ownSpot(ZYGOR, ZYGOR_SPOT)
+    end)
+
+    it("leave alone what isn't an addon button", function()
+        local ns = start({ addonBar = true }, nil, { own = {
+            [ZYGOR] = zygor(),
+            ZygorGuidesViewerMapArrow = zygor({ kind = "Model", width = 40, height = 40 }),
+            ZygorGuidesViewerMapArrowFrame = zygor({ kind = "Frame" }),
+            ZGVMarker1Mini = zygor({ width = 20, height = 20 }),
+            BigMinimapButton = { addon = "Big", width = 41, height = 20 },
+            LibDBIcon10_NotRegistered = { addon = "Some" },
+            MinimapZoomIn = { blizzard = true },
+            FarButton = { addon = "Far", parent = "MinimapCluster" },
+        } })
+        local unnamed = _G.CreateFrame("Button", nil, _G.Minimap)
+        unnamed:SetSize(20, 20)
+        local ours = _G.CreateFrame("Button", "QoLMinimapThing", _G.Minimap)
+        ours:SetSize(20, 20)
+        Stubs.Fire("ADDON_LOADED", "Something")
+        Stubs.RunTimers()
+        Stubs.AdvanceTime()
+        T.same(seen(ns), { ZYGOR })
+        for _, name in ipairs({ "ZygorGuidesViewerMapArrow", "ZygorGuidesViewerMapArrowFrame", "ZGVMarker1Mini",
+            "BigMinimapButton", "LibDBIcon10_NotRegistered", "MinimapZoomIn" }) do
+            T.eq(_G[name]:GetParent(), _G.Minimap, name .. " stays on the minimap")
+        end
+        T.eq(unnamed:GetParent(), _G.Minimap)
+        T.eq(ours:GetParent(), _G.Minimap)
+        T.eq(_G.FarButton:GetParent(), _G.MinimapCluster)
+        T.eq(#ns.AddonBar.Buttons(), 1)
     end)
 end)
 

@@ -146,10 +146,12 @@ element back where the game has it.
 The buttons your other addons put at the minimap, gathered in a bar of their own, so the minimap's edge stays
 clear. Off until you tick **Addon bar** on its page (under Maps); every setting applies at once.
 
-- **Which buttons:** those addons make through the LibDBIcon library, which most addons with a
-  minimap button use (Details, Questie, BugSack, ...). An addon that puts a frame of its own on the
-  minimap, and the game's own buttons (the addon compartment too), stay where they are. An addon
-  you install later, or one that makes its button after login, has it join the bar on its own.
+- **Which buttons:** every addon's minimap button, whether the addon makes it through the LibDBIcon
+  library, as most do (Details, Questie, BugSack, ...), or on its own (Zygor, CheapUpgrades,
+  OpenMap, ...). An addon's map pins and arrows on the minimap, and the game's own buttons (the
+  addon compartment too), stay where they are. An addon you install later, or one that makes its
+  button during login, has it join the bar on its own. A button an addon makes on its own later in
+  the session (CheapUpgrades' when you switch it on in its options) joins at the next /reload.
 - **Sorted by addon name,** in rows of **Buttons per row** (1 to 20, 8 by default), growing right
   and down from the bar's top-left corner. Each button keeps its look and size, and still clicks as
   it does at the minimap; dragging it does nothing. A button its addon hides stays hidden and takes
@@ -161,7 +163,8 @@ clear. Off until you tick **Addon bar** on its page (under Maps); every setting 
 - **Position:** the bar starts just below the minimap. **Unlock** lets you drag it anywhere on the
   screen; it locks again with **Lock** or when you close the settings window. **Reset** puts it
   back below the minimap. Its place is the same on every character.
-- **Addon buttons:** the page lists this session's buttons. Untick **In bar** to keep one at the
+- **Addon buttons:** the page lists this session's buttons by their addon's name (or, when it
+  can't be told, the button's frame name). Untick **In bar** to keep one at the
   minimap, where its addon puts it and where you can drag it around as before; the choice is the
   same on every character and is kept for an addon you disable for a while.
 

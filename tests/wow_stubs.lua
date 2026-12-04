@@ -35,6 +35,7 @@ local function newRegion(kind, parent, template)
     local region = { kind = kind, parent = parent, template = template, shown = true, points = {}, width = 0,
         height = 0, events = {}, scripts = {}, hooks = {}, effectiveScale = 1, enabled = true }
     function region:GetName() return self.name end
+    function region:GetObjectType() return self.kind end
     function region:SetParent(newParent)
         if state.combat and self.protected then
             error("ADDON_ACTION_BLOCKED: SetParent on a protected frame in combat")
@@ -197,10 +198,15 @@ local function newRegion(kind, parent, template)
     function region:IsMovable() return self.movable == true end
     function region:SetClampedToScreen(clamped) self.clamped = clamped and true or false end
     function region:IsClampedToScreen() return self.clamped == true end
+    -- A frame moved with StartMoving is user-placed, as in the game: the game's layout cache saves
+    -- where it is at logout and places it there at the next login.
     function region:StartMoving()
         if not self.movable then error("StartMoving on a frame that isn't movable") end
         self.moving = true
+        self.userPlaced = true
     end
+    function region:SetUserPlaced(placed) self.userPlaced = placed and true or false end
+    function region:IsUserPlaced() return self.userPlaced == true end
     function region:StopMovingOrSizing() self.moving = false end
     -- The mouse buttons that start a drag (Stubs.DragTo): all of them until RegisterForDrag says.
     function region:RegisterForDrag(...)
@@ -1391,7 +1397,10 @@ local function install()
             error("CreateFrame: Unknown frame type 'AuraContainer'", 2)
         end
         local frame = newRegion(kind or "Frame", parent, template)
-        if name then G[name], frame.name = frame, name end
+        if name then
+            G[name], frame.name = frame, name
+            state.taint[name] = state.taint[name] or "QoL"
+        end
         if kind == "AuraContainer" then makeAuraContainer(frame) end
         if template == "MinimalSliderWithSteppersTemplate" then Stubs.BuildSlider(frame) end
         if template == "ColorSwatchTemplate" then
@@ -1542,13 +1551,24 @@ local function install()
     G.geterrorhandler = function() return function(err) state.errors[#state.errors + 1] = err end end
     -- Other addons that are loaded (state.loadedAddons, by folder), and our TOC's version
     -- (Stubs.LoadAddon({ version = ... }), else none, as in an unpackaged checkout).
+    -- Other addons' TOC titles: state.addonTitles, by folder.
     G.C_AddOns = {
         IsAddOnLoaded = function(name) return state.loadedAddons[name] == true end,
-        GetAddOnMetadata = function(_, field)
+        GetAddOnMetadata = function(addon, field)
             if field == "Version" then return state.version end
+            if field == "Title" then return state.addonTitles[addon] end
             return nil
         end,
     }
+    -- Whether a global was set by the game's own code, and else the addon that set it: state.taint,
+    -- by name ("QoL" for the frames CreateFrame names; Stubs.NewOwnAddonButton's addon for its button).
+    G.issecurevariable = function(tableOrName, name)
+        local where = name ~= nil and tableOrName or G
+        name = name ~= nil and name or tableOrName
+        if where ~= G then return true, nil end
+        local taint = state.taint[name]
+        return taint == nil, taint
+    end
     -- C_Timer.After(0) runs on the next RunTimers; a real delay waits for AdvanceTime.
     G.C_Timer = {
         After = function(seconds, fn)
@@ -2701,7 +2721,7 @@ function Stubs.Reset(options)
         -- The game client: "forever" (WoW Forever, the default) or "classicEra".
         client = options.client or "forever",
         locale = options.locale or "enUS",
-        version = options.version, loadedAddons = {},
+        version = options.version, loadedAddons = {}, addonTitles = {}, taint = {},
         restricted = 0, regions = {}, timers = {}, delayed = {}, messages = {}, registry = {},
         preCalls = {}, postCalls = {}, linePreCalls = {},
         unknownEvents = options.unknownEvents or {},
@@ -3938,6 +3958,50 @@ function Stubs.NewAddonButton(name, db)
     lib:Register(name, { type = "launcher", icon = 136000 + #lib:GetButtonList(),
         OnClick = function(_, mouseButton) table.insert(state.addonButtonClicks, { name, mouseButton }) end }, db)
     return lib:GetMinimapButton(name)
+end
+
+-- A minimap button an addon makes itself, without LibDBIcon (Zygor's, CheapUpgrades'): a frame of
+-- options.kind ("Button") named name, on the frame named options.parent ("Minimap"), options.width ×
+-- options.height (32 × 32), at options.point ({ "CENTER", nil, "CENTER", 52, -80 }; a nil frame is the
+-- minimap), whose global the addon
+-- options.addon set (options.blizzard: the game's own frame). options.title: that addon's TOC title.
+-- Movable and dragged with the left button by StartMoving, as Zygor's; its clicks go to
+-- state.addonButtonClicks as { name, button }. options.at = "login": the addon makes it on
+-- PLAYER_LOGIN, in a handler that runs after QoL's (its frame is made after QoL's). Returns the
+-- button, or nil until it is made.
+function Stubs.NewOwnAddonButton(name, options)
+    options = options or {}
+    local G = _G
+    state.addonButtonClicks = state.addonButtonClicks or {}
+    if options.addon and options.title then state.addonTitles[options.addon] = options.title end
+    local function make()
+        local button = newRegion(options.kind or "Button", G[options.parent or "Minimap"])
+        button.name = name
+        G[name] = button
+        if not options.blizzard then state.taint[name] = options.addon or "SomeAddon" end
+        button:SetSize(options.width or 32, options.height or 32)
+        button:SetFrameStrata("MEDIUM")
+        button:SetFrameLevel(8)
+        button:SetMovable(true)
+        button:EnableMouse(true)
+        button:RegisterForDrag("LeftButton")
+        button:SetScript("OnDragStart", function(self) self:StartMoving() end)
+        button:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        button:SetScript("OnClick", function(_, mouseButton)
+            table.insert(state.addonButtonClicks, { name, mouseButton })
+        end)
+        local point = options.point or { "CENTER", nil, "CENTER", 52, -80 }
+        button:SetPoint(point[1], point[2] or G.Minimap, point[3], point[4], point[5])
+        return button
+    end
+    if options.at ~= "login" then return make() end
+    local events = newRegion("Frame", G.UIParent)
+    events:RegisterEvent("PLAYER_LOGIN")
+    events:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_LOGIN")
+        make()
+    end)
+    return nil
 end
 
 -- The parts of the Settings API the panel uses, recording what was registered. Call before Login.
