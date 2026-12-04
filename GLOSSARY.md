@@ -100,8 +100,9 @@ The higher of the player's home and world latency, shown next to the FPS.
 _Avoid_: latency (alone, as the game has two), lag, ms
 
 **Addon button**:
-Another addon's button at the minimap, made through LibDBIcon, such as Details' or Questie's. One its
-addon hides stays hidden. The addon compartment isn't one: it's a minimap element.
+Another addon's button at the minimap, however that addon made it: through LibDBIcon, such as Details'
+or Questie's, or on its own, such as Zygor's or CheapUpgrades'. One without a name isn't one, nor are
+an addon's pins and arrows on the minimap. One its addon hides stays hidden. The addon compartment isn't one: it's a minimap element.
 _Avoid_: minimap icon, minimap button (the game's own buttons there are minimap elements), broker
 
 **Addon bar**:
