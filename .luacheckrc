@@ -26,6 +26,7 @@ read_globals = {
     "C_ClickBindings", "GetStringFromModifiers", "SHIFT_KEY_TEXT", "CTRL_KEY_TEXT", "ALT_KEY_TEXT",
     "PartyFrame", "CompactUnitFrame_SetUpFrame", "hooksecurefunc", "SecureHandlerSetFrameRef",
     "Grid2Frame", -- Grid2's frames module: its frames join click casting
+    "LibStub", -- another addon's LibDBIcon-1.0: the addon bar holds its buttons
     -- Threat badges
     "UnitDetailedThreatSituation", "UnitThreatPercentageOfLead", "GetThreatStatusColor", "PlayerUtil",
     "UnitExists", "UnitIsDead", "UnitClassification", "C_NamePlate",

@@ -141,6 +141,30 @@ an element set to Hidden shows no other options. Hide its frame (under the zone 
 (under FPS and ping) are lines of their own, there only while they apply. Defaults puts every
 element back where the game has it.
 
+### Addon bar
+
+The buttons your other addons put at the minimap, gathered in a bar of their own, so the minimap's edge stays
+clear. Off until you tick **Addon bar** on its page (under Maps); every setting applies at once.
+
+- **Which buttons:** those addons make through the LibDBIcon library, which most addons with a
+  minimap button use (Details, Questie, BugSack, ...). An addon that puts a frame of its own on the
+  minimap, and the game's own buttons (the addon compartment too), stay where they are. An addon
+  you install later, or one that makes its button after login, has it join the bar on its own.
+- **Sorted by addon name,** in rows of **Buttons per row** (1 to 20, 8 by default), growing right
+  and down from the bar's top-left corner. Each button keeps its look and size, and still clicks as
+  it does at the minimap; dragging it does nothing. A button its addon hides stays hidden and takes
+  no place. With no button to show, the bar doesn't show either.
+- **Border:** Bronze (Forever's bronze band around a dark background) or Transparent (only the
+  buttons).
+- **Show on mouse-over:** the bar is invisible until your mouse is over it or one of its buttons,
+  and fades out a second after the mouse leaves.
+- **Position:** the bar starts just below the minimap. **Unlock** lets you drag it anywhere on the
+  screen; it locks again with **Lock** or when you close the settings window. **Reset** puts it
+  back below the minimap. Its place is the same on every character.
+- **Addon buttons:** the page lists this session's buttons. Untick **In bar** to keep one at the
+  minimap, where its addon puts it and where you can drag it around as before; the choice is the
+  same on every character and is kept for an addon you disable for a while.
+
 ### World map
 
 - **Dungeon and raid entrances:** marked on the zone and continent maps. Point at one to see its
@@ -655,7 +679,7 @@ The pages, in five groups:
   - **Threat** (on Forever): the threat badges on the target and focus frames and nameplates, and their colors.
   - **Group Frames** (on Forever): the game's buffs and tracked buffs on the group frames, hiding the raid manager.
   - **Action Bars**, **Cooldown Manager** (on Forever) and **Viewport**.
-- **Maps:** **Minimap** and **World map** (on Forever and Classic Era).
+- **Maps:** **Minimap**, **Addon bar** and **World map** (on Forever and Classic Era).
 - **Input:** **Ring**, **Click casting** and **Controller** (on Forever).
 - **System**
   - **Graphics & Camera:** the game's hidden graphics, draw distance and camera settings.

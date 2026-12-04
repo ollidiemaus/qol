@@ -206,6 +206,72 @@ local function shown(key)
     return function() return Options:Get(key) ~= "hidden" end
 end
 
+-- Addon bar page, after the Minimap page (its rows and a list don't fit below the minimap's elements):
+-- on the left the bar's switch, buttons per row, border and mouse-over; on the right its Unlock (Lock
+-- while unlocked) and Reset position buttons; below both a table with a line per addon button of this
+-- session, its In bar checkbox unticked for one kept at the minimap, or a line saying there is none.
+-- The lines are made as buttons appear and reused, each showing the button at its place, a later
+-- one's out of combat. Defaults ticks every In bar box again.
+local function buildAddonBar(page)
+    local AddonBar = ns.AddonBar
+    page:Header("left", L.SECTION_ADDON_BAR)
+    page:Checkbox("left", "addonBar", L.ADDON_BAR, L.ADDON_BAR_TIP)
+    page:Slider("left", "addonBarPerRow", L.ADDON_BAR_PER_ROW, AddonBar.MIN_PER_ROW, AddonBar.MAX_PER_ROW, tostring,
+        L.ADDON_BAR_PER_ROW_TIP)
+    page:Dropdown("left", "addonBarBorder", L.ADDON_BAR_BORDER, {
+        { value = "bronze", label = L.BORDER_BRONZE },
+        { value = "transparent", label = L.BORDER_TRANSPARENT },
+    }, L.ADDON_BAR_BORDER_TIP)
+    page:Checkbox("left", "addonBarMouseOver", L.ADDON_BAR_MOUSE_OVER, L.ADDON_BAR_MOUSE_OVER_TIP)
+    -- Unlock puts the bar in its mover state until Lock or the window closes.
+    page:Header("right", L.SECTION_ADDON_BAR_POSITION)
+    local move = page:Button("right", L.ADDON_BAR_MOVE, L.ADDON_BAR_UNLOCK, L.ADDON_BAR_MOVE_TIP, function()
+        AddonBar.SetUnlocked(not AddonBar.IsUnlocked())
+    end)
+    page:Button("right", L.ADDON_BAR_POSITION, L.ADDON_BAR_RESET_POSITION, L.ADDON_BAR_RESET_POSITION_TIP,
+        function() AddonBar.ResetPosition() end)
+    SettingsPanel.window.frame:HookScript("OnHide", function() AddonBar.SetUnlocked(false) end)
+
+    local IN_BAR = 2
+    local addonButtons = page:Table({
+        { caption = L.ADDON_BUTTON, tooltip = L.ADDON_BUTTONS_TIP },
+        { caption = L.ADDON_BAR_IN_BAR, width = 60, tooltip = L.ADDON_BAR_IN_BAR_TIP },
+    }, L.ADDON_BUTTONS)
+    local buttons, lines = AddonBar.Buttons(), 0
+    addonButtons:Line(L.ADDON_BUTTONS_NONE, L.ADDON_BUTTONS_TIP, {},
+        { footer = true, shown = function() return #buttons == 0 end })
+
+    local function buttonLine(index)
+        local function entry() return buttons[index] or {} end
+        addonButtons:Line(function() return entry().name or "" end, L.ADDON_BAR_IN_BAR_TIP, {
+            [IN_BAR] = { kind = "checkbox", tooltip = L.ADDON_BAR_IN_BAR_TIP, key = {
+                get = function() return entry().inBar == true end,
+                set = function(on) AddonBar.SetInBar(entry().name, on) end,
+                reset = function() if entry().name then AddonBar.SetInBar(entry().name, true) end end,
+                isDefault = function() return entry().inBar ~= false end,
+            } },
+        }, { shown = function() return buttons[index] ~= nil end })
+    end
+    local function grow()
+        if InCombatLockdown() then return end
+        for index = lines + 1, #buttons do buttonLine(index) end
+        lines = math.max(lines, #buttons)
+    end
+    grow()
+    local refresh = page.Refresh
+    function page:Refresh()
+        buttons = AddonBar.Buttons()
+        grow()
+        refresh(self)
+        move.widget:SetText(AddonBar.IsUnlocked() and L.ADDON_BAR_LOCK or L.ADDON_BAR_UNLOCK)
+    end
+    local function refreshShown()
+        if page.frame:IsVisible() then page:Refresh() end
+    end
+    AddonBar.OnChange(refreshShown)
+    ns.Events:On("PLAYER_REGEN_ENABLED", refreshShown)
+end
+
 -- The minimap table's columns: the elements' names, then these.
 local POSITION, FONT_SIZE, CLASS_COLOR, OFFSET_X, OFFSET_Y = 2, 3, 4, 5, 6
 
@@ -785,6 +851,7 @@ local GROUPS = {
     } },
     { title = L.GROUP_MAPS, pages = {
         { key = "minimap", title = L.CATEGORY_MINIMAP, build = buildMinimap },
+        { key = "addonBar", title = L.CATEGORY_ADDON_BAR, build = buildAddonBar },
         -- Only where there are pins to show: they are on Forever's maps.
         { key = "worldMap", title = L.CATEGORY_WORLD_MAP, build = buildWorldMap,
             available = function() return ns.MapPins.IsAvailable() end },

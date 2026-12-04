@@ -64,12 +64,14 @@ local function newRegion(kind, parent, template)
         end
     end
     -- A frame's own OnShow and OnHide, then their hooks, run when it is shown or hidden (not those of
-    -- the frames under it).
+    -- the frames under it). As in the game, not while its parent doesn't show: it doesn't become
+    -- visible or invisible then.
     function region:SetShown(shown)
         checkShow(self)
         local was = self.shown
         self.shown = shown and true or false
         if was == self.shown then return end
+        if self.parent and not self.parent:IsVisible() then return end
         local name = self.shown and "OnShow" or "OnHide"
         if self.scripts[name] then self.scripts[name](self) end
         if self.hooks[name] then self.hooks[name](self) end
@@ -193,11 +195,44 @@ local function newRegion(kind, parent, template)
     -- Moving by the mouse (Stubs.DragTo): moving is true between StartMoving and StopMovingOrSizing.
     function region:SetMovable(movable) self.movable = movable end
     function region:IsMovable() return self.movable == true end
+    function region:SetClampedToScreen(clamped) self.clamped = clamped and true or false end
+    function region:IsClampedToScreen() return self.clamped == true end
     function region:StartMoving()
         if not self.movable then error("StartMoving on a frame that isn't movable") end
         self.moving = true
     end
     function region:StopMovingOrSizing() self.moving = false end
+    -- The mouse buttons that start a drag (Stubs.DragTo): all of them until RegisterForDrag says.
+    function region:RegisterForDrag(...)
+        self.dragButtons = {}
+        for _, button in ipairs({ ... }) do self.dragButtons[button] = true end
+    end
+    -- An animation group with Alpha animations: Play runs them to their end at once (OnFinished
+    -- runs), recording each one's from, to and duration in played.
+    function region:CreateAnimationGroup()
+        local owner = self
+        local group = { animations = {}, scripts = {}, played = {} }
+        function group:CreateAnimation(animationKind)
+            local animation = { kind = animationKind }
+            function animation:SetFromAlpha(alpha) self.from = alpha end
+            function animation:SetToAlpha(alpha) self.to = alpha end
+            function animation:SetDuration(seconds) self.duration = seconds end
+            self.animations[#self.animations + 1] = animation
+            return permissive(animation)
+        end
+        function group:SetScript(script, fn) self.scripts[script] = fn end
+        function group:IsPlaying() return false end
+        function group:Play()
+            for _, animation in ipairs(self.animations) do
+                self.played[#self.played + 1] = { from = animation.from, to = animation.to,
+                    duration = animation.duration }
+            end
+            if self.scripts.OnFinished then self.scripts.OnFinished(self) end
+        end
+        owner.animationGroups = owner.animationGroups or {}
+        owner.animationGroups[#owner.animationGroups + 1] = group
+        return permissive(group)
+    end
     -- Whether the mouse is over it (Stubs.Hover), or over a region in it.
     function region:IsMouseOver()
         local node = state.mouseOver
@@ -2617,7 +2652,7 @@ local ADDON_GLOBALS = {
     "QoLRing", "QoLRingButton", "QoLRingEditor", "QoLSettings",
     "QoLTriggerToggle", "QoLTriggerToggleLT", "QoLTriggerToggleRT",
     "QoLClickCast", "QoLClickCastKeys", "QoLClickCastClicks", "QoLClickCastEditor", "ClickCastFrames", "ClickCastHeader",
-    "Grid2Frame",
+    "Grid2Frame", "LibStub",
     "EssentialCooldownViewer", "UtilityCooldownViewer", "BuffIconCooldownViewer", "BuffBarCooldownViewer",
 }
 for index = 1, 5 do ADDON_GLOBALS[#ADDON_GLOBALS + 1] = "ArenaEnemyMatchFrame" .. index end
@@ -2751,6 +2786,9 @@ function Stubs.Reset(options)
     }
     addGameSliders(state)
     for _, name in ipairs(ADDON_GLOBALS) do _G[name] = nil end
+    for name in pairs(_G) do
+        if type(name) == "string" and name:find("^LibDBIcon10_") then _G[name] = nil end
+    end
     _G.SlashCmdList = {}
     install()
     if state.client == "classicEra" then makeClassicEra(_G) end
@@ -2905,10 +2943,15 @@ end
 -- The player drags frame with the left button until its middle is at x, y (UIParent's middle is at
 -- 960, 540): only a frame that takes the mouse can be dragged, and it moves only if its OnDragStart
 -- starts moving it.
+-- A frame that RegisterForDrag left without the left button gets no drag. The frame that moves can
+-- be one the dragged frame is in (a mover on top of what it moves).
 function Stubs.DragTo(frame, x, y)
     if frame:IsMouseClickEnabled() ~= true then error("a drag on a frame that takes no mouse input") end
+    if frame.dragButtons and not frame.dragButtons.LeftButton then return end
     frame:RunScript("OnDragStart", "LeftButton")
-    if frame.moving then frame.center = { x, y } end
+    local mover = frame
+    while mover and not mover.moving do mover = mover.parent end
+    if mover then mover.center = { x, y } end
     frame:RunScript("OnDragStop")
 end
 
@@ -3764,6 +3807,137 @@ function Stubs.Login(savedOptions, savedRings, savedCharacters, savedClickCast, 
     Stubs.Fire("PLAYER_LOGIN")
     Stubs.Fire("PLAYER_ENTERING_WORLD")
     Stubs.RunTimers()
+end
+
+-- LibDBIcon-1.0 as another addon loads it, behind LibStub (which doesn't exist until this runs).
+-- Like the library: Register makes a 31×31 button named LibDBIcon10_<name> on the minimap (or, with
+-- db.hide, none until Show), placed at db.minimapPos (degrees, 225 when unset) once logged in
+-- (PLAYER_LOGIN places every button), and fires LibDBIcon_IconCreated(button, name); Show, Hide,
+-- Refresh and SetButtonToPosition place it on the minimap again; a drag (OnDragStart, OnDragStop)
+-- writes db.minimapPos, Lock writes db.lock. Returns the library.
+local DBICON_RADIUS = 105
+
+function Stubs.LoadLibDBIcon()
+    local G = _G
+    local lib = { objects = {}, notCreated = {}, callbacks = {}, loggedIn = false }
+    local libraries = { ["LibDBIcon-1.0"] = lib }
+    G.LibStub = setmetatable({ minors = { ["LibDBIcon-1.0"] = 55 } }, {
+        __call = function(_, major, silent)
+            if not libraries[major] and not silent then error("Cannot find a library instance of " .. major) end
+            return libraries[major]
+        end,
+    })
+    local function updatePosition(button, position)
+        local angle = math.rad(position or 225)
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", G.Minimap, "CENTER", math.cos(angle) * DBICON_RADIUS,
+            math.sin(angle) * DBICON_RADIUS)
+    end
+    local function onDragStart(self) self.isMouseDown = true end
+    local function onDragStop(self)
+        self.isMouseDown = false
+        self.db.minimapPos = 90
+        updatePosition(self, self.db.minimapPos)
+    end
+    local function createButton(name, object, db)
+        local button = newRegion("Button", G.Minimap)
+        button.name = "LibDBIcon10_" .. name
+        G[button.name] = button
+        button.dataObject, button.db = object, db
+        button:SetSize(31, 31)
+        button:SetFrameStrata("MEDIUM")
+        button:SetFrameLevel(8)
+        button:EnableMouse(true)
+        button:RegisterForDrag("LeftButton")
+        button:SetScript("OnDragStart", onDragStart)
+        button:SetScript("OnDragStop", onDragStop)
+        button:SetScript("OnClick", function(self, mouseButton)
+            if object.OnClick then object.OnClick(self, mouseButton) end
+        end)
+        lib.objects[name] = button
+        if lib.loggedIn then
+            updatePosition(button, db.minimapPos)
+            button:SetShown(not db.hide)
+        end
+        for _, callback in ipairs(lib.callbacks.LibDBIcon_IconCreated or {}) do
+            callback("LibDBIcon_IconCreated", button, name)
+        end
+        return button
+    end
+    -- CallbackHandler's: a function method is called with the event's name, then its arguments.
+    function lib.RegisterCallback(_, event, method)
+        lib.callbacks[event] = lib.callbacks[event] or {}
+        table.insert(lib.callbacks[event], method)
+    end
+    function lib:Register(name, object, db)
+        db = db or {}
+        if db.hide then
+            self.notCreated[name] = { object, db }
+        else
+            createButton(name, object, db)
+        end
+    end
+    function lib:GetMinimapButton(name) return self.objects[name] end
+    function lib:IsRegistered(name) return self.objects[name] ~= nil or self.notCreated[name] ~= nil end
+    function lib:GetButtonList()
+        local list = {}
+        for name in pairs(self.objects) do list[#list + 1] = name end
+        return list
+    end
+    function lib:Show(name)
+        local waiting = self.notCreated[name]
+        if waiting then
+            self.notCreated[name] = nil
+            createButton(name, waiting[1], waiting[2])
+        end
+        local button = self.objects[name]
+        if button then
+            button:Show()
+            updatePosition(button, button.db.minimapPos)
+        end
+    end
+    function lib:Hide(name)
+        if self.objects[name] then self.objects[name]:Hide() end
+    end
+    function lib:Refresh(name, db)
+        local button = self.objects[name]
+        if not button then return end
+        if db then button.db = db end
+        updatePosition(button, button.db.minimapPos)
+        button:SetShown(not button.db.hide)
+    end
+    function lib:SetButtonToPosition(button, position)
+        updatePosition(self.objects[button] or button, position)
+    end
+    function lib:Lock(name)
+        local button = self.objects[name]
+        if button then
+            button.db.lock = true
+            button:SetScript("OnDragStart", nil)
+            button:SetScript("OnDragStop", nil)
+        end
+    end
+    -- Its own frame, which places the buttons on PLAYER_LOGIN.
+    local events = newRegion("Frame", G.UIParent)
+    events:RegisterEvent("PLAYER_LOGIN")
+    events:SetScript("OnEvent", function()
+        lib.loggedIn = true
+        for _, button in pairs(lib.objects) do
+            updatePosition(button, button.db.minimapPos)
+            button:SetShown(not button.db.hide)
+        end
+    end)
+    return lib
+end
+
+-- An addon's minimap button made through LibDBIcon (Stubs.LoadLibDBIcon first): its data object's
+-- OnClick records the clicks in state.addonButtonClicks. Returns the button (nil while db.hide).
+function Stubs.NewAddonButton(name, db)
+    local lib = _G.LibStub("LibDBIcon-1.0")
+    state.addonButtonClicks = state.addonButtonClicks or {}
+    lib:Register(name, { type = "launcher", icon = 136000 + #lib:GetButtonList(),
+        OnClick = function(_, mouseButton) table.insert(state.addonButtonClicks, { name, mouseButton }) end }, db)
+    return lib:GetMinimapButton(name)
 end
 
 -- The parts of the Settings API the panel uses, recording what was registered. Call before Login.

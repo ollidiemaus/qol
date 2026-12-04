@@ -131,7 +131,7 @@ describe("QoL on Classic Era", function()
         local ns = start()
         local window = ns.SettingsPanel.window
         T.same(window.order, { "automation", "chat", "mail", "interface", "unitFrames",
-            "actionBars", "viewport", "minimap", "worldMap", "ring", "clickCast", "advanced" })
+            "actionBars", "viewport", "minimap", "addonBar", "worldMap", "ring", "clickCast", "advanced" })
         local groups = {}
         for _, entry in ipairs(window.entries) do
             if entry.group then groups[#groups + 1] = entry.label:GetText() end

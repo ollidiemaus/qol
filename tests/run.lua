@@ -16,7 +16,7 @@ local SPECS = {
     "mappins", "viewport", "actionbars", "buttonborders", "cooldownmanager", "reminders", "groupframes",
     "barpaging", "rankupgrades", "backbuttons",
     "followingbars", "triggertoggle", "equipmentsets", "ring", "clickcast",
-    "reloadcommand",
+    "reloadcommand", "addonbar",
     "settings", "classicera", "advancedsettings", "probe", "locales",
 }
 

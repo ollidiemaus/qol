@@ -33,6 +33,7 @@ Core\Later.lua
 Core\Hider.lua
 Core\Buttons.lua
 Core\Window.lua
+Core\Mover.lua
 Core\HideConditions.lua
 
 Data\GroupBuffs.lua
@@ -56,6 +57,7 @@ Features\Threat.lua
 Features\GroupFrames.lua
 Features\ScreenEdge.lua
 Features\Minimap.lua
+Features\AddonBar.lua
 Features\MapPins.lua
 Features\Viewport.lua
 Features\ActionBars.lua

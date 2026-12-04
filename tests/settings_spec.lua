@@ -95,7 +95,7 @@ end
 -- The list on a client without Forever's controller action bar.
 local LISTED = { "[General]", "Automation", "Chat", "Mail", "[Display]", "Interface", "Unit Frames", "Threat", "Group Frames",
     "Action Bars",
-    "Viewport", "[Maps]", "Minimap", "World map", "[Input]", "Ring", "Click casting", "[System]",
+    "Viewport", "[Maps]", "Minimap", "Addon bar", "World map", "[Input]", "Ring", "Click casting", "[System]",
     "Graphics & Camera" }
 
 local function radio(c, text)
@@ -205,16 +205,16 @@ describe("settings pages", function()
         Stubs.Login()
         T.same(listed(ns), { "[Allgemein]", "Automatisierung", "Chat", "Post", "[Darstellung]", "Oberfläche",
             "Einheitenfenster", "Bedrohung", "Gruppenfenster", "Aktionsleisten", "Viewport", "[Karten]", "Minimap",
-            "Weltkarte", "[Eingabe]", "Ring", "Klickzauber", "[System]", "Grafik & Kamera" })
+            "Addon-Leiste", "Weltkarte", "[Eingabe]", "Ring", "Klickzauber", "[System]", "Grafik & Kamera" })
     end)
 
-    it("lists on retail only the groups it has pages for, Maps with only the Minimap", function()
+    it("lists on retail only the groups it has pages for, Maps with only the Minimap and the addon bar", function()
         local ns = Stubs.LoadAddon({ client = "retail" })
         Stubs.InstallSettings()
         Stubs.state().maps = {}
         Stubs.Login()
         T.same(listed(ns), { "[General]", "Automation", "Chat", "Mail", "[Display]", "Interface", "Unit Frames",
-            "Action Bars", "Viewport", "[Maps]", "Minimap", "[Input]", "Ring", "Click casting", "[System]",
+            "Action Bars", "Viewport", "[Maps]", "Minimap", "Addon bar", "[Input]", "Ring", "Click casting", "[System]",
             "Graphics & Camera" })
     end)
 
@@ -303,7 +303,7 @@ describe("settings pages", function()
         local ns = start(nil, true)
         local names = listed(ns)
         T.eq(#names, #LISTED + 3)
-        T.same({ names[17], names[18], names[19], names[20], names[21] },
+        T.same({ names[18], names[19], names[20], names[21], names[22] },
             { "Ring", "Click casting", "Controller", "Back buttons", "[System]" }, "under Input")
         T.same(headers(pages(ns).controller, "left"), { "Triggers" })
         T.same(headers(pages(ns).controller, "right"), { "Buffs", "Equipment sets", "Bars that follow the stance" })
@@ -2005,5 +2005,117 @@ describe("the Junk list on the Automation page", function()
         page.tables[1].lines[2].cells[2].widget:Click() -- Linen Cloth's (the first is the drop line)
         T.same(tableRows(page), { CAPTIONS, "Simple Robe | remove", DROP_ROW })
         T.same(QoLDB.junkList, { ROBE })
+    end)
+end)
+
+describe("the Addon bar page", function()
+    -- The Addon bar page shown, after logging in with LibDBIcon and the named addon buttons.
+    local function addonBarPage(names, savedOptions)
+        local ns = Stubs.LoadAddon()
+        Stubs.LoadLibDBIcon()
+        for _, name in ipairs(names or {}) do Stubs.NewAddonButton(name) end
+        Stubs.InstallSettings()
+        Stubs.Login(savedOptions)
+        loaded = ns
+        local page = pages(ns).addonBar
+        show(page)
+        return ns, page
+    end
+
+    local function buttonRow(page, name)
+        for _, c in ipairs(page.controls) do
+            if c.kind == "button" and c.text:GetText() == name then return c end
+        end
+        error("no button row " .. name)
+    end
+
+    -- The In bar checkbox of the list's line for an addon button.
+    local function inBar(page, name)
+        for _, line in ipairs(page.tables[1].lines) do
+            if line.frame:IsShown() and line.label:GetText() == name then return line.cells[2] end
+        end
+        error("no line for " .. name)
+    end
+
+    local CAPTIONS = "Addon | In bar"
+
+    it("comes after the Minimap page, with the bar's rows on the left and its position on the right", function()
+        local ns, page = addonBarPage()
+        T.same(headers(page, "left"), { "Addon bar" })
+        T.same(headers(page, "right"), { "Position" })
+        local switch = control(ns, "addonBar")
+        T.eq(switch.kind, "checkbox")
+        T.eq(switch.get(), false, "off by default")
+        local perRow = control(ns, "addonBarPerRow")
+        T.eq(perRow.kind, "slider")
+        T.eq(perRow.get(), 8)
+        local border = control(ns, "addonBarBorder")
+        T.eq(border.kind, "dropdown")
+        border.widget:GenerateMenu()
+        T.eq(border.widget.menu[1].text, "Bronze")
+        T.eq(border.widget.menu[2].text, "Transparent")
+        T.eq(control(ns, "addonBarMouseOver").get(), false)
+        T.eq(buttonRow(page, "Addon bar position").widget:GetText(), "Reset")
+    end)
+
+    it("unlocks the bar with its button, and locks it with the button again or by closing the window", function()
+        local ns, page = addonBarPage({ "Details" }, { addonBar = true })
+        local move = buttonRow(page, "Addon bar")
+        T.eq(move.widget:GetText(), "Unlock")
+        move.widget:Click()
+        T.truthy(ns.AddonBar.IsUnlocked())
+        T.eq(move.widget:GetText(), "Lock")
+        move.widget:Click()
+        T.falsy(ns.AddonBar.IsUnlocked())
+        T.eq(move.widget:GetText(), "Unlock")
+        move.widget:Click()
+        ns.SettingsPanel.window.frame:Hide()
+        T.falsy(ns.AddonBar.IsUnlocked(), "closing the window locks it")
+        show(page)
+        T.eq(move.widget:GetText(), "Unlock")
+    end)
+
+    it("puts the bar back below the minimap with Reset", function()
+        local ns, page = addonBarPage({ "Details" }, { addonBar = true, addonBarX = 50, addonBarY = 50 })
+        buttonRow(page, "Addon bar position").widget:Click()
+        T.eq(ns.Options:Get("addonBarX"), nil)
+        T.eq(ns.Options:Get("addonBarY"), nil)
+    end)
+
+    it("lists this session's addon buttons by name, each in the bar", function()
+        local _, page = addonBarPage({ "questie", "Details" })
+        T.same(tableRows(page), { CAPTIONS, "Details | checkbox", "questie | checkbox" })
+        T.eq(inBar(page, "Details").widget:GetChecked(), true)
+    end)
+
+    it("says when no addon has a button", function()
+        local _, page = addonBarPage()
+        T.same(tableRows(page), { CAPTIONS, "No addon has a LibDBIcon button this session. | -" })
+    end)
+
+    it("keeps a button at the minimap when its In bar box is unticked, and takes it in again", function()
+        local ns, page = addonBarPage({ "Questie", "Details" }, { addonBar = true })
+        local questie = _G.LibStub("LibDBIcon-1.0"):GetMinimapButton("Questie")
+        inBar(page, "Questie").widget:Click()
+        T.eq(questie:GetParent(), _G.Minimap)
+        T.eq(inBar(page, "Questie").widget:GetChecked(), false)
+        T.same(QoLDB.addonBarKept, { Questie = true })
+        inBar(page, "Questie").widget:Click()
+        T.eq(questie:GetParent(), ns.AddonBar.bar)
+        T.eq(inBar(page, "Questie").widget:GetChecked(), true)
+    end)
+
+    it("adds a line for a button made while the page shows", function()
+        local _, page = addonBarPage({ "Questie" })
+        Stubs.NewAddonButton("Details")
+        T.same(tableRows(page), { CAPTIONS, "Details | checkbox", "Questie | checkbox" })
+    end)
+
+    it("puts every button back in the bar with the page's Defaults", function()
+        local ns, page = addonBarPage({ "Questie" }, { addonBar = true })
+        inBar(page, "Questie").widget:Click()
+        page:SetDefaults()
+        T.same(QoLDB.addonBarKept, {})
+        T.eq(ns.Options:Get("addonBar"), false, "and the switch off, as it was")
     end)
 end)
