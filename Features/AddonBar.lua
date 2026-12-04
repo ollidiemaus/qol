@@ -1,19 +1,25 @@
-local _, ns = ...
+local addonName, ns = ...
 local Options = ns.Options
 
--- The addon bar: a bar of our own on UIParent that holds the addon buttons, the buttons other
--- addons put at the minimap through LibDBIcon-1.0, in rows of "Buttons per row", sorted by their library
--- name. Only LibDBIcon's buttons: without the library (no addon loaded it) there is nothing to hold.
--- The buttons there at login are taken first, later ones as the library makes them
--- (LibDBIcon_IconCreated). The player keeps a button at the minimap by its name
--- (QoLDB.addonBarKept, name -> true, the same on every character); every other button, a new one
--- too, goes in the bar.
--- Taking a button reparents it to the bar and anchors it at its place in the grid. The library
--- places its buttons on the minimap again on its own (show, refresh, login, its radius), so a
--- SetPoint hook on each held button puts it back in the bar. A button its addon hides takes no
+-- The addon bar: a bar of our own on UIParent that holds the addon buttons, other addons' buttons
+-- at the minimap, in rows of "Buttons per row", sorted by their label. Two kinds, in one list:
+-- - LibDBIcon-1.0's: named and labelled by their library name. The buttons there at login are
+--   taken first, later ones as the library makes them (LibDBIcon_IconCreated).
+-- - The ones an addon makes itself (Zygor's, CheapUpgrades'), found among the minimap's children:
+--   a named Button at most 40 units each way that the game's code, QoL and LibDBIcon didn't make and
+--   that isn't on DENYLIST. Named by their frame, labelled by their addon's title (else the frame's
+--   name). The minimap is looked at when QoL starts at login, on the next frame and 2 seconds later
+--   (buttons made in other addons' PLAYER_LOGIN), and the frame after each ADDON_LOADED; one made
+--   at another time is taken at the next /reload.
+-- The player keeps a button at the minimap by its name (QoLDB.addonBarKept, name -> true, the same
+-- on every character); every other button, a new one too, goes in the bar.
+-- Taking a button reparents it to the bar and anchors it at its place in the grid. Addons place
+-- their buttons on the minimap again on their own (the library on show, refresh, login, its radius),
+-- so a SetPoint hook on each held button puts it back in the bar. A button its addon hides takes no
 -- place; hooks on its Show, Hide and SetShown lay the bar out again. Its drag is unregistered while held, which
 -- writes nothing to the addon's saved data (the library's Lock would). Giving a button back returns
--- it to the minimap and lets the library place it from the addon's saved position (Refresh).
+-- it to the parent it had: the library places its own from the addon's saved position (Refresh);
+-- one made without it gets the anchors it had when it was taken.
 -- These are other addons' frames, not Blizzard's, and none is protected: all of it runs in combat
 -- too, without ns.Later.
 -- The bar grows right and down from its top-left corner, which the player places (the page's
@@ -30,6 +36,14 @@ local SWITCH, PER_ROW_KEY, BORDER_KEY, MOUSE_OVER_KEY = "addonBar", "addonBarPer
     "addonBarMouseOver"
 local X_KEY, Y_KEY = "addonBarX", "addonBarY" -- no default: nil is just below the minimap
 local LIBRARY = "LibDBIcon-1.0"
+local LIBRARY_PREFIX = "^LibDBIcon10_" -- the library's buttons' frame names
+local MAX_SIZE = 40      -- a button made without the library: at most this wide and high
+local LATER_LOOK = 2     -- seconds after login, the last look at the minimap for it
+-- Frame names (patterns) of named Buttons on the minimap that are an addon's pins, not its button.
+local DENYLIST = {
+    "^ZGVMarker%d+Mini", -- Zygor's waypoint markers (20×20)
+}
+local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 local GAP = 2           -- between buttons
 local BELOW_MINIMAP = 24 -- the default spot's distance below the minimap, clear of a row of elements there
 local FADE_IN, FADE_OUT, FADE_DELAY = 0.15, 0.3, 1 -- seconds
@@ -44,8 +58,12 @@ local PADDING = { bronze = 12, transparent = 0 } -- between the bar's edge and i
 
 local bar, handle, fade, fadeAlpha
 local border = {}
--- The buttons in the bar: button -> { name, parent and level (the ones it had) }.
+-- The buttons in the bar: button -> { name, label, parent and level (the ones it had), and for one
+-- made without the library the points it had }.
 local held = {}
+-- The buttons made without the library this session: frame name -> button; and their labels.
+local ownButtons, labels = {}, {}
+local lookQueued = false
 local hooked = {}
 local placing = false
 -- Where the player put the bar (Core/Mover.lua): its top-left corner's offset from the screen's
@@ -70,9 +88,12 @@ local function wanted(name)
     return Options:Get(SWITCH) == true and not isKept(name)
 end
 
-local function byName(first, second)
-    if first:lower() ~= second:lower() then return first:lower() < second:lower() end
-    return first < second
+-- By label, without case, then by name: one order for both kinds.
+local function byLabel(first, second)
+    local a, b = first.label:lower(), second.label:lower()
+    if a ~= b then return a < b end
+    if first.label ~= second.label then return first.label < second.label end
+    return first.name < second.name
 end
 
 local function style()
@@ -101,11 +122,11 @@ end
 ------------------------------------------------------------------------------------------------
 -- Layout
 
-local function heldByName(a, b)
-    return byName(held[a].name, held[b].name)
+local function heldByLabel(a, b)
+    return byLabel(held[a], held[b])
 end
 
--- Puts the shown buttons in rows, sorted by name, and sizes the bar around them; hides it when
+-- Puts the shown buttons in rows, sorted by label, and sizes the bar around them; hides it when
 -- none shows.
 local function layout()
     if not bar then return end
@@ -117,7 +138,7 @@ local function layout()
         bar:Hide()
         return
     end
-    table.sort(shown, heldByName)
+    table.sort(shown, heldByLabel)
     local cellWidth, cellHeight = 0, 0
     for _, button in ipairs(shown) do
         cellWidth = math.max(cellWidth, button:GetWidth())
@@ -291,10 +312,25 @@ local function hook(button)
     button:HookScript("OnLeave", function() if held[button] then left() end end)
 end
 
-local function take(button, name)
+-- The anchors a button made without the library has, to put back when it is given back.
+local function pointsOf(button)
+    local points = {}
+    for index = 1, button:GetNumPoints() do points[index] = { button:GetPoint(index) } end
+    return points
+end
+
+local function take(button, name, label)
     if held[button] then return end
     if not bar then newBar() end
-    held[button] = { name = name, parent = button:GetParent(), level = button:GetFrameLevel() }
+    local info = { name = name, label = label, parent = button:GetParent(), level = button:GetFrameLevel() }
+    if ownButtons[name] == button then
+        info.points = pointsOf(button)
+        -- One its addon drags with StartMoving (Zygor's) is user-placed: the game's layout cache would
+        -- save its spot in the bar at logout and put it there at the next login.
+        info.userPlaced = button:IsUserPlaced()
+        if info.userPlaced then button:SetUserPlaced(false) end
+    end
+    held[button] = info
     hook(button)
     button:SetParent(bar)
     button:RegisterForDrag()
@@ -304,9 +340,17 @@ local function giveBack(button, name)
     local info = held[button]
     held[button] = nil
     button:SetParent(info.parent or Minimap)
-    -- A new parent can give it another frame level; the library set its own when it made it.
+    -- A new parent can give it another frame level; its addon set its own when it made it.
     button:SetFrameLevel(info.level)
     button:RegisterForDrag("LeftButton")
+    if info.points then
+        button:ClearAllPoints()
+        for _, point in ipairs(info.points) do
+            button:SetPoint(point[1], point[2], point[3], point[4], point[5])
+        end
+        if info.userPlaced then button:SetUserPlaced(true) end
+        return
+    end
     local lib = library()
     if lib.Refresh then
         lib:Refresh(name)
@@ -315,29 +359,86 @@ local function giveBack(button, name)
     end
 end
 
+local function place(button, name, label)
+    if wanted(name) then
+        take(button, name, label)
+    elseif held[button] then
+        giveBack(button, name)
+    end
+end
+
 -- Takes the buttons that belong in the bar and gives back the rest.
 local function sync()
     local lib = library()
-    if not lib then return end
-    for _, name in ipairs(lib:GetButtonList()) do
-        local button = lib:GetMinimapButton(name)
-        if button then
-            if wanted(name) then
-                take(button, name)
-            elseif held[button] then
-                giveBack(button, name)
-            end
+    if lib then
+        for _, name in ipairs(lib:GetButtonList()) do
+            local button = lib:GetMinimapButton(name)
+            if button then place(button, name, name) end
         end
     end
+    for name, button in pairs(ownButtons) do place(button, name, labels[button]) end
     layout()
 end
 
 local function onIconCreated(_, button, name)
     if button and name and wanted(name) then
-        take(button, name)
+        take(button, name, name)
         layout()
     end
     changed()
+end
+
+------------------------------------------------------------------------------------------------
+-- Buttons made without the library
+
+-- The addon's title without its colours, or nil.
+local function titleOf(addon)
+    local title = addon and getMetadata and getMetadata(addon, "Title")
+    if type(title) ~= "string" then return nil end
+    title = title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    title = strtrim(title)
+    return title ~= "" and title or nil
+end
+
+-- Whether a child of the minimap is an addon button its addon made itself; its label if it is.
+local function ownLabel(frame)
+    local name = frame:GetName()
+    if type(name) ~= "string" or frame:GetObjectType() ~= "Button" or name:find(LIBRARY_PREFIX) then return nil end
+    if frame:GetWidth() > MAX_SIZE or frame:GetHeight() > MAX_SIZE then return nil end
+    for _, pattern in ipairs(DENYLIST) do
+        if name:find(pattern) then return nil end
+    end
+    -- The game's own frames are set by secure code; another addon's by that addon.
+    local secure, addon = issecurevariable(name)
+    if secure or addon == addonName then return nil end
+    return titleOf(addon) or name
+end
+
+-- Finds the buttons addons made themselves on the minimap. Once found, a button stays known (held,
+-- or kept on the minimap), so looking again takes none twice.
+local function look()
+    lookQueued = false
+    local found = false
+    for _, frame in ipairs({ Minimap:GetChildren() }) do
+        if not labels[frame] then
+            local label = ownLabel(frame)
+            if label then
+                ownButtons[frame:GetName()], labels[frame] = frame, label
+                found = true
+            end
+        end
+    end
+    if found then
+        sync()
+        changed()
+    end
+end
+
+-- On the next frame, once however many addons loaded in this one.
+local function lookSoon()
+    if lookQueued then return end
+    lookQueued = true
+    C_Timer.After(0, look)
 end
 
 -- Starts with the library once an addon has loaded it: at login, or as a later addon loads.
@@ -353,15 +454,19 @@ end
 ------------------------------------------------------------------------------------------------
 -- For the settings page
 
--- This session's addon buttons, sorted by name: { name, inBar }.
+-- This session's addon buttons, sorted by label: { name (what SetInBar takes), label, inBar }.
 function AddonBar.Buttons()
     local lib = library()
     local list = {}
-    if not lib then return list end
-    for _, name in ipairs(lib:GetButtonList()) do
-        list[#list + 1] = { name = name, inBar = not isKept(name) }
+    if lib then
+        for _, name in ipairs(lib:GetButtonList()) do
+            list[#list + 1] = { name = name, label = name, inBar = not isKept(name) }
+        end
     end
-    table.sort(list, function(a, b) return byName(a.name, b.name) end)
+    for name, button in pairs(ownButtons) do
+        list[#list + 1] = { name = name, label = labels[button], inBar = not isKept(name) }
+    end
+    table.sort(list, byLabel)
     return list
 end
 
@@ -406,11 +511,11 @@ function AddonBar:Init()
     end)
     Options:Watch({ MOUSE_OVER_KEY }, updateAlpha)
     findLibrary()
-    if not registered then
-        local function onLoaded()
-            findLibrary()
-            if registered then ns.Events:Off("ADDON_LOADED", onLoaded) end
-        end
-        ns.Events:On("ADDON_LOADED", onLoaded)
-    end
+    look()
+    lookSoon()
+    C_Timer.After(LATER_LOOK, look)
+    ns.Events:On("ADDON_LOADED", function()
+        findLibrary()
+        lookSoon()
+    end)
 end

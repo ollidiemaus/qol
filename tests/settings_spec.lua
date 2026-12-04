@@ -2105,6 +2105,24 @@ describe("the Addon bar page", function()
         T.eq(inBar(page, "Questie").widget:GetChecked(), true)
     end)
 
+    it("lists a button made without LibDBIcon under its addon's title, and keeps it by frame name", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.LoadLibDBIcon()
+        Stubs.NewAddonButton("Questie")
+        local zygor = Stubs.NewOwnAddonButton("ZygorGuidesViewerMapIcon",
+            { addon = "ZygorGuidesViewerForever", title = "|cffe3a003Zygor|r Guides Viewer" })
+        Stubs.InstallSettings()
+        Stubs.Login({ addonBar = true })
+        loaded = ns
+        local page = pages(ns).addonBar
+        show(page)
+        T.same(tableRows(page), { CAPTIONS, "Questie | checkbox", "Zygor Guides Viewer | checkbox" })
+        inBar(page, "Zygor Guides Viewer").widget:Click()
+        T.eq(zygor:GetParent(), _G.Minimap)
+        T.same(QoLDB.addonBarKept, { ZygorGuidesViewerMapIcon = true })
+        T.eq(inBar(page, "Zygor Guides Viewer").widget:GetChecked(), false)
+    end)
+
     it("adds a line for a button made while the page shows", function()
         local _, page = addonBarPage({ "Questie" })
         Stubs.NewAddonButton("Details")

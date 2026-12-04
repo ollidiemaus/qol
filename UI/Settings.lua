@@ -243,7 +243,7 @@ local function buildAddonBar(page)
 
     local function buttonLine(index)
         local function entry() return buttons[index] or {} end
-        addonButtons:Line(function() return entry().name or "" end, L.ADDON_BAR_IN_BAR_TIP, {
+        addonButtons:Line(function() return entry().label or "" end, L.ADDON_BAR_IN_BAR_TIP, {
             [IN_BAR] = { kind = "checkbox", tooltip = L.ADDON_BAR_IN_BAR_TIP, key = {
                 get = function() return entry().inBar == true end,
                 set = function(on) AddonBar.SetInBar(entry().name, on) end,
