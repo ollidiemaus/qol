@@ -173,6 +173,7 @@ describe("viewport", function()
 
     it("checks back on one timer, however many changes wait for a cutscene", function()
         local ns = start({ viewportEnabled = true })
+        Stubs.AdvanceTime() -- the other features' timers after login
         CinematicFrame:Show()
         for top = 1, 5 do
             ns.Options:Set("viewportTop", top)
@@ -183,6 +184,7 @@ describe("viewport", function()
 
     it("doesn't start checking for cutscenes while it was never on", function()
         start()
+        Stubs.AdvanceTime() -- the other features' timers after login
         startCinematic()
         Stubs.Fire("DISPLAY_SIZE_CHANGED")
         stopCinematic()

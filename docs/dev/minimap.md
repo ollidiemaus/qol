@@ -161,12 +161,31 @@ Forever it is the page's tallest state that has to fit the 600.
 
 ## Addon bar
 
-`Features/AddonBar.lua` holds the addon buttons, LibDBIcon-1.0's buttons, in a bar of ours on
-`UIParent`. It finds the library through `LibStub("LibDBIcon-1.0", true)` at login, or on a later
+`Features/AddonBar.lua` holds the addon buttons in a bar of ours on `UIParent`: LibDBIcon-1.0's
+buttons, and the ones addons make on their own minimap (Zygor's, CheapUpgrades', OpenMap's).
+
+It finds the library through `LibStub("LibDBIcon-1.0", true)` at login, or on a later
 `ADDON_LOADED` while no addon has loaded it yet; QoL ships no library. It takes the buttons in
 `GetButtonList()` and registers for `LibDBIcon_IconCreated` (through the library's CallbackHandler,
-which a newer copy of the library keeps) for the ones made later. No scanning of the minimap's
-children: a frame an addon puts there by itself isn't an addon button.
+which a newer copy of the library keeps) for the ones made later.
+
+The others it finds among `Minimap:GetChildren()`: a named frame whose `GetObjectType()` is
+`Button`, at most 40 units each way, not named `LibDBIcon10_*` (those come through the library), not
+on the feature's `DENYLIST` of name patterns, and whose global `issecurevariable(name)` says another
+addon set. Secure means the game's own frame (its XML and Lua run untainted); taint `QoL` is ours.
+That taint is also the owning addon's folder, so the label (shown on the page and sorted by) is its
+TOC `Title` without colour codes, else the frame's name. The key in `QoLDB.addonBarKept` is the
+frame's name, so the table needs no migration. Unnamed frames are left out: nothing would key them.
+Zygor's waypoint markers (`ZGVMarker<n>Mini`, 20×20 Buttons from
+`ZygorGuidesViewerPointerMinimapMarker`) pass the rule, so they are the denylist's first entry; its
+arrow is a `Model` and the arrow's frame a `Frame`, so they don't. HereBeDragons' pins are unnamed.
+
+There is no event for "an addon made a frame", and nothing runs every frame, so the minimap is
+looked at when the feature starts at login, on the next frame (handlers of `PLAYER_LOGIN` that run
+after ours: CheapUpgrades makes its button there), 2 seconds later, and on the frame after each
+`ADDON_LOADED` (after the loaded addon's own handler; several in one frame make one look). A button
+made at any other time is taken at the next `/reload`. A look skips the frames it already knows (held,
+or kept on the minimap), so it takes none twice and doesn't record a button's anchors again.
 
 These are other addons' frames, not Blizzard's, and none of them is protected, so the taint rules
 don't apply and nothing waits for combat: everything runs at once. The library places its buttons
@@ -188,7 +207,20 @@ A held button's drag is turned off with `RegisterForDrag()` and turned on again 
 (the switch off, or In bar unticked) reparents it to the parent it had, puts back the frame level it
 had (a new parent can change it; the library set its own), and calls the library's
 `Refresh(name)`, which places it from the addon's `db.minimapPos` and shows or hides it by
-`db.hide`, as the addon alone would; on the square minimap it then follows `GetMinimapShape`.
+`db.hide`, as the addon alone would; on the square minimap it then follows `GetMinimapShape`. A
+button made without the library has nothing that places it again, so its points (`GetPoint` for each
+of `GetNumPoints()`) are recorded when it is first taken and set again when it is given back:
+CheapUpgrades' anchor comes from its saved angle, and Zygor's (movable, dragged with `StartMoving`)
+from the game's layout cache, so the anchor it had is where its addon had it. Its drag is registered
+again with `"LeftButton"`, which is what Zygor's and CheapUpgrades' register. A button its addon
+drags with `StartMoving` (Zygor's) is user-placed, and the game's layout cache saves a user-placed
+frame's spot at logout and puts it there at the next login; held, that spot would be the bar's. So
+a held one is made not user-placed (`SetUserPlaced(false)`) and user-placed again when given back.
+The cost: a /reload or logout while it is held drops the cache's entry, so given back after that it
+returns to its addon's own anchor on the minimap (Zygor's XML one), not where the player dragged it.
+Two more limits: the anchors are recorded once, so an addon that moves its button while it is held
+(a SetPoint the hook lays out again) gets the anchors from when it was taken, not its newest; and
+none of this is in the stubs' layout cache, which they don't have: check Zygor's spot in game.
 
 The bronze border is `Media/MinimapSquareBorder.tga` cut into nine pieces: its outer 48 of 512
 pixels hold the band and its rounded corners, drawn 16 units wide, so the band keeps its width

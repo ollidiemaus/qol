@@ -976,6 +976,7 @@ describe("minimap FPS and ping", function()
 
     it("aren't there by default", function()
         local ns = start()
+        Stubs.AdvanceTime() -- the other features' timers after login
         T.eq(performance(ns), nil)
         T.eq(#Stubs.state().delayed, 0)
     end)
@@ -1074,6 +1075,7 @@ describe("minimap FPS and ping", function()
 
     it("keep one timer when hidden and shown again within a second", function()
         local ns = start({ minimapPerformance = "top" })
+        Stubs.AdvanceTime() -- the other features' timers after login
         set(ns, "minimapPerformance", "hidden")
         set(ns, "minimapPerformance", "bottom")
         T.eq(#Stubs.state().delayed, 1)
