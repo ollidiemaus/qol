@@ -5,13 +5,18 @@ local _, ns = ...
 -- each character's ring shows only the entries it can use (Known): spells it knows, items in its
 -- bags or worn, toys and mounts it has, macros by that name.
 --
--- Action turns an entry into what the ring's secure button does with it: type "spell" (a mount by
--- its spell), "item", "toy" or "macro". The rest draws an entry on a slot (icon, usability, count,
--- cooldown), names it and shows its tooltip. Drawing runs in combat too: values the game may hand
--- out as secrets only go to widgets, or through ns.IsUsable first. Owned lists what this character
--- has of a kind, for the editor's list (out of combat).
+-- Action turns an entry into what the ring's secure button does with it: type "spell", "item",
+-- "toy" or "macro", or for a mount MOUNT_ACTION, a type of our own that UseMount carries out. The
+-- rest draws an entry on a slot (icon, usability, count, cooldown), names it and shows its tooltip.
+-- Drawing runs in combat too: values the game may hand out as secrets only go to widgets, or through
+-- ns.IsUsable first. Owned lists what this character has of a kind, for the editor's list (out of
+-- combat).
 local Entries = {}
 ns.RingEntries = Entries
+
+-- The action type of a mount, its value the mount's ID. The game has no such type: its secure
+-- template runs the handler of that name on the button instead, as insecure code.
+Entries.MOUNT_ACTION = "qolmount"
 
 -- A value safe to test, or false.
 local function plain(value)
@@ -76,6 +81,17 @@ local function mount(id)
     return name, spellID, icon, usable, collected and not hidden
 end
 
+-- Summons the mount, or dismounts when it's the one ridden, as the mount journal's button does. The
+-- game says why when it can't.
+function Entries.UseMount(id)
+    local active = select(4, C_MountJournal.GetMountInfoByID(id))
+    if plain(active) then
+        C_MountJournal.Dismiss()
+    else
+        C_MountJournal.SummonByID(id)
+    end
+end
+
 -- A toy's name and icon from the toy box, which knows them even when the item isn't loaded yet.
 local function toyInfo(id)
     local box = C_ToyBox
@@ -138,15 +154,16 @@ local KINDS = {
             if C_ToyBox then C_ToyBox.PickupToyBoxItem(id) end
         end,
     },
-    -- A mount is summoned by its spell. It can't be put on the cursor by its ID, only by its place
-    -- in the mount journal's list; its spell may go there instead (FromCursor makes it a mount
-    -- again), else taking it off the ring just removes it.
+    -- A mount is summoned through the mount journal (UseMount): Forever ignores its spell cast by ID,
+    -- and by name it depends on the language, and two mounts may share one. It can't be put on the
+    -- cursor by its ID, only by its place in the mount journal's list; its spell may go there instead
+    -- (FromCursor makes it a mount again), else taking it off the ring just removes it.
     mount = {
         known = function(id)
             local name, _, _, _, known = mount(id)
             return name ~= nil and known == true
         end,
-        action = function(id) return "spell", select(2, mount(id)) end,
+        action = function(id) return Entries.MOUNT_ACTION, id end,
         icon = function(id) return select(3, mount(id)) end,
         name = function(id) return (mount(id)) end,
         show = function(button, id)

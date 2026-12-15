@@ -103,8 +103,8 @@ describe("ring", function()
         T.eq(attribute("*item-1s2"), "item:6948")
         T.eq(attribute("*type-1s3"), "toy")
         T.eq(attribute("*toy-1s3"), TOY)
-        T.eq(attribute("*type-1s4"), "spell")
-        T.eq(attribute("*spell-1s4"), MOUNT_SPELL)
+        T.eq(attribute("*type-1s4"), "qolmount")
+        T.eq(attribute("*qolmount-1s4"), MOUNT)
         T.eq(attribute("*type-1s5"), "macro")
         T.eq(attribute("*macro-1s5"), "Pull")
         T.eq(attribute("*type-1s6"), nil)
@@ -375,6 +375,61 @@ describe("ring", function()
         T.same(Stubs.state().usedActions, {})
         set(ns, "ring", true)
         T.eq(attribute("*type-1s1"), "spell")
+    end)
+
+    describe("mounts", function()
+        local OTHER = 7
+
+        -- The horse at the top and another mount of the same name at the bottom.
+        local function twoMounts(active)
+            return start({ ringOf({ { kind = "mount", id = MOUNT }, { kind = "mount", id = OTHER } }, "F", "PADLSHOULDER") },
+                nil, function(state)
+                    state.mounts[OTHER] = { name = "Brown Horse", spellID = 459, texture = 132262 }
+                    if active then state.mounts[active].active = true end
+                end)
+        end
+
+        local function pick(y)
+            Stubs.SetCursor(500, 400)
+            Stubs.PressOverride("F", true)
+            moveBy(0, y)
+            Stubs.PressOverride("F", false)
+        end
+
+        it("summons the mount aimed at through the mount journal, with the mouse and the stick", function()
+            twoMounts()
+            pick(80)
+            T.same(Stubs.state().usedActions, { "summon:6" })
+            pick(-80)
+            T.same(Stubs.state().usedActions, { "summon:6", "summon:7" })
+            Stubs.SetStick(0, -0.9)
+            Stubs.PressOverride("PADLSHOULDER")
+            T.same(Stubs.state().usedActions, { "summon:6", "summon:7", "summon:7" })
+        end)
+
+        it("dismounts with the mount ridden, and switches to another", function()
+            twoMounts(MOUNT)
+            pick(80)
+            T.same(Stubs.state().usedActions, { "dismiss" })
+            pick(-80)
+            T.same(Stubs.state().usedActions, { "dismiss", "summon:7" })
+        end)
+
+        it("does nothing when let go without aiming", function()
+            twoMounts(MOUNT)
+            pick(0)
+            T.same(Stubs.state().usedActions, {})
+        end)
+
+        it("leaves nothing of a mount on a slot that holds something else now", function()
+            start({ ringOf({ { kind = "mount", id = MOUNT }, spell(BLINK) }, "F") })
+            Stubs.state().mounts[MOUNT].collected = false
+            Stubs.Fire("COMPANION_LEARNED")
+            Stubs.RunTimers()
+            T.eq(attribute("*qolmount-1s1"), nil)
+            pick(80)
+            T.same(Stubs.state().usedActions, { "spell:1953" })
+        end)
     end)
 
     it("waits for the end of combat to start", function()
