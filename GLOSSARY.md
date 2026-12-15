@@ -49,7 +49,8 @@ _Avoid_: grid, list
 **Hidden setting**:
 One of the game's own settings that the game's options don't show, or show with only part of the
 range it takes, so otherwise it's reached only through `/console`. The game keeps its value, not QoL.
-QoL's Graphics & Camera page is where they are changed.
+QoL's Graphics & Camera page is where they are changed, but for the navigation marker's, which is on
+the World map page.
 _Avoid_: CVar (in player text), console command, advanced setting (the page's old name)
 
 **Raid copy**:
@@ -110,6 +111,14 @@ QoL's bar that collects the addon buttons from the minimap, in alphabetical orde
 Every addon button goes in it, a new one too, except those the player chose to keep at the minimap,
 the same on every character.
 _Avoid_: button bag, button bin, minimap bar
+
+### World map
+
+**Navigation marker**:
+The game's marker in the game world that shows the direction and distance to what the player tracks: a
+quest, a waypoint or their corpse. Whether it shows is a hidden setting on WoW Forever; retail has it in
+the game's options.
+_Avoid_: in-game navigation (the game's own name for the setting), waypoint arrow, quest arrow
 
 ### Merchant
 
