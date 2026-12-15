@@ -2092,7 +2092,8 @@ local function install()
     -- one the game has but it doesn't know (the rank it unlearned); state.items[id] = { name,
     -- texture, count, equipped, usable, consumable, stack, cooldown = { start, duration } } for the
     -- items (count 0: not in the bags); state.toys[id] = { usable } for the toys it has (item data
-    -- in state.items); state.mounts[id] = { name, spellID, texture, usable, collected, hidden };
+    -- in state.items); state.mounts[id] = { name, spellID, texture, usable, collected, hidden,
+    -- active } (active: the one ridden; summoning or dismissing only records, in state.usedActions);
     -- state.macros = { { name, texture, spell, item }, ... }. Picking one up puts it in
     -- state.cursorInfo, as GetCursorInfo returns it.
     local function spell(id) return state.spells[id] end
@@ -2220,7 +2221,7 @@ local function install()
         GetMountInfoByID = function(id)
             local m = state.mounts[id]
             if not m then return nil end
-            return m.name, m.spellID, m.texture, false, m.usable ~= false, 0, false, false, nil, m.hidden == true,
+            return m.name, m.spellID, m.texture, m.active == true, m.usable ~= false, 0, false, false, nil, m.hidden == true,
                 m.collected ~= false, id
         end,
         GetMountIDs = function() return sortedKeys(state.mounts) end,
@@ -2230,6 +2231,8 @@ local function install()
             end
             return nil
         end,
+        SummonByID = function(id) table.insert(state.usedActions, "summon:" .. tostring(id)) end,
+        Dismiss = function() table.insert(state.usedActions, "dismiss") end,
     }
     local function macroIndex(nameOrIndex)
         if type(nameOrIndex) == "number" then return state.macros[nameOrIndex] and nameOrIndex end
@@ -3499,6 +3502,14 @@ end
 local SUFFIXES = { LeftButton = "1", RightButton = "2", MiddleButton = "3", Button4 = "4", Button5 = "5" }
 local MENUS = { menu = true, togglemenu = true }
 
+-- The other types the game's secure template acts on itself (SECURE_ACTIONS).
+local GAME_TYPES = {}
+for _, name in ipairs({ "actionbar", "actionrelease", "pet", "flyout", "multispell", "spell", "toy", "item",
+    "equipmentset", "macro", "cancelaura", "leavevehicle", "destroytotem", "stop", "focus", "assist", "maintank",
+    "mainassist", "attribute", "raidtarget", "worldmarker", "teleporthome", "returnhome", "visithouse", "outfit" }) do
+    GAME_TYPES[name] = true
+end
+
 local function used(action)
     state.usedActions[#state.usedActions + 1] = action
 end
@@ -3536,15 +3547,24 @@ local function useAction(button, mouseButton)
         if delegate then Stubs.SecureClick(delegate, false, mouseButton) end
     elseif actionType == "target" or MENUS[actionType] then
         used((MENUS[actionType] and "menu" or "target") .. on)
+    elseif GAME_TYPES[actionType] then
+        local value = modifiedAttribute(button, actionType, suffix)
+        -- Forever ignores a mount's spell cast by its ID.
+        if actionType == "spell" and type(value) == "number" and _G.C_MountJournal
+            and _G.C_MountJournal.GetMountFromSpell(value) then return end
+        used(actionType .. ":" .. tostring(value) .. on)
     elseif actionType then
-        used(actionType .. ":" .. tostring(modifiedAttribute(button, actionType, suffix)) .. on)
+        -- A type the game doesn't know: the handler on the button itself, if it has one.
+        local handler = rawget(button, actionType)
+        if type(handler) == "function" then handler(button, unit, mouseButton) end
     end
 end
 
 -- One half of a click on a secure action button, as a CLICK binding sends it (key down, then up):
 -- the wrapped OnClick snippet, then the action, on the half useOnKeyDown picks (the game's default
 -- is the key going down). Actions used go to state.usedActions: an action slot, or "spell:133",
--- "item:item:6948", "toy:54452", "macro:Name" for the other types.
+-- "item:item:6948", "toy:54452", "macro:Name" for the other types, and "summon:6" or "dismiss" for
+-- what a handler of ours asks of the mount journal.
 function Stubs.SecureClick(button, down, mouseButton)
     mouseButton = mouseButton or "LeftButton"
     local wrap = button.wraps and button.wraps.OnClick

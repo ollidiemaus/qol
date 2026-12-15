@@ -15,10 +15,18 @@ the cursor and how to read it off the cursor. A character's ring is the entries 
   `useOnKeyDown` false, so the action happens when the key is let go. Its OnClick is wrapped by the
   header (`SecureHandlerWrapScript(opener, "OnClick", header, Ring.CLICK)`). For each ring `r` with
   `n` entries this character has, the header has `qol-count-r` = `n`, and the button
-  `*type-rsN` and `*spell-rsN` (or `item`, `toy`, `macro`) for slots 1 to `n`: `"spell", id`
-  (`CastSpellByID`), `"item", "item:id"` (`SecureCmdItemParse`; it equips what's worn), `"toy", id`
-  (`UseToy`), a mount as its spell, `"macro", name` (`RunMacro`). Attributes set before and no longer
-  wanted are cleared, so a ring that shrank leaves nothing behind.
+  `*type-rsN` and `*spell-rsN` (or `item`, `toy`, `macro`, `qolmount`) for slots 1 to `n`:
+  `"spell", id` (`CastSpellByID`), `"item", "item:id"` (`SecureCmdItemParse`; it equips what's worn),
+  `"toy", id` (`UseToy`), `"macro", name` (`RunMacro`), a mount as `"qolmount", mountID` (below).
+  Attributes set before and no longer wanted are cleared, so a ring that shrank leaves nothing behind.
+- A mount goes through the mount journal, as its own button does: `C_MountJournal.SummonByID(mountID)`,
+  or `Dismiss()` when it's the active one (`Entries.UseMount`), in every version with a mount
+  journal. Not by its spell: on Forever (1.60.1) `CastSpellByID` with a mount's spell does nothing,
+  without an error. `CastSpellByName` works there, but the name depends on the client's language and
+  two mounts share one. `qolmount` is no action type of the game's, so the secure template
+  (`PerformAction` in `SecureTemplates.lua`) looks for a function of that name on the button, ours,
+  and calls it after `forceinsecure()`. We check nothing first (combat, indoors): the game refuses
+  and says why.
 - Each key of a ring is an override binding (`ns.Buttons.NewOverrides`) that clicks the button with
   a made-up mouse button naming the ring and the aim: `SetOverrideBindingClick(owner, false, key,
   "QoLRingButton", "2mouse")`. A ring with nothing this character has gets no bindings, so its keys

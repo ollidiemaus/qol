@@ -18,8 +18,8 @@ local Entries = ns.RingEntries
 -- (QoLRingButton) with a mouse button named after the ring and the aim: "2mouse" or "2stick". Its
 -- OnClick is wrapped by a secure header (SecureHandlerWrapScript): the key going down shows the
 -- header; letting go hides it and turns the click into the aimed slot's button, "2s3" for ring 2's
--- third slot, whose "*type-2s3" and "*spell-2s3" (or item, toy, macro) attributes make it that
--- entry's action. Our own code only draws: the ring's art hangs off the header and lights the
+-- third slot, whose "*type-2s3" and "*spell-2s3" (or item, toy, macro, qolmount) attributes make it
+-- that entry's action. Our own code only draws: the ring's art hangs off the header and lights the
 -- aimed slot from an OnUpdate, with the same sums as the secure code. Attributes, the header and
 -- the override bindings change out of combat, so in combat a ring keeps the slots it had.
 local Ring = {}
@@ -410,6 +410,10 @@ local function create()
     -- The action happens when the key is let go.
     opener:SetAttribute("useOnKeyDown", false)
     opener:RegisterForClicks("AnyDown", "AnyUp")
+    -- The secure template calls this for a mount's slot, with the slot's button ("2s3").
+    opener[Entries.MOUNT_ACTION] = function(button, _, slot)
+        Entries.UseMount(button:GetAttribute("*" .. Entries.MOUNT_ACTION .. "-" .. slot))
+    end
     SecureHandlerWrapScript(opener, "OnClick", header, Ring.CLICK)
 end
 

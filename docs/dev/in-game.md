@@ -230,7 +230,9 @@ Things only the real client can confirm:
     character) it does that action again.
   - Mouse key: the ring opens at the cursor, the wedge and name follow the mouse, letting go uses
     that action (also in combat: a spell, an item, an equippable item, a toy, a mount, a macro),
-    and letting go in the middle does nothing. Near a screen edge, and at several UI scales. Rings
+    and letting go in the middle does nothing. A mount, on Forever and on Retail: it's summoned, the
+    one ridden dismounts, another one switches; in combat the game's message comes, no blocked
+    action, and the ring's other actions still work. Near a screen edge, and at several UI scales. Rings
     of 1, 2, 3, 8 and 12 actions: the slots and spokes go round evenly, the wedge sits on the aimed
     slot in every direction, 11 and 12 are drawn bigger.
   - Controller key, in the controller interface and with keyboard and mouse: the ring opens in the
