@@ -258,6 +258,10 @@ L.MAP_DUNGEONS_TIP = "Markiert die Eingänge von Dungeons und Schlachtzügen auf
 L.MAP_TRAVEL = "Schiffe, Zeppeline und Portale"
 L.MAP_TRAVEL_TIP = "Markiert Häfen, Zeppelintürme, Portale und die Tiefenbahn auf den Gebiets- und Kontinentkarten. "
     .. "Zeige darauf, um zu sehen, wohin sie führen; ein Klick öffnet die Karte dieses Ortes."
+L.NAVIGATION_MARKER = "Navigationsmarkierung anzeigen"
+L.NAVIGATION_MARKER_TIP = "Markiert in der Spielwelt Richtung und Entfernung zu deiner verfolgten Quest, deinem "
+    .. "verfolgten Wegpunkt oder deiner Leiche. Das ändert die Einstellung des Spiels selbst, und das Spiel behält "
+    .. "sie; die Schaltfläche Standard lässt sie, wie sie ist."
 
 -- Settings: minimap page
 L.CATEGORY_MINIMAP = "Minimap"

@@ -250,6 +250,9 @@ L.MAP_DUNGEONS_TIP = "Marks the entrances of dungeons and raids on the zone and 
 L.MAP_TRAVEL = "Show boats, zeppelins and portals"
 L.MAP_TRAVEL_TIP = "Marks harbors, zeppelin towers, portals and the Deeprun Tram on the zone and continent maps. "
     .. "Point at one to see where it goes; a click opens the map of that place."
+L.NAVIGATION_MARKER = "Show the navigation marker"
+L.NAVIGATION_MARKER_TIP = "Marks the direction and distance to your tracked quest, waypoint or corpse in the game "
+    .. "world. This changes the game's own setting, and the game keeps it; the Defaults button leaves it as it is."
 
 -- Settings: minimap page
 L.CATEGORY_MINIMAP = "Minimap"

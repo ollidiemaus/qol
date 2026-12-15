@@ -11,9 +11,8 @@ local Options = ns.Options
 -- opens the window. The game's settings have nothing of ours to change: on Forever, with the
 -- controller interface on, the game stopped responding now and then when they closed after a
 -- change (see docs/dev/settings-window.md). The pages read and write ns.Options, and the features react
--- through Options:Watch; the Graphics & Camera page, and the Group Frames page's game buffs row, read
--- and write the game's own values through
--- ns.HiddenSettings.
+-- through Options:Watch; the Graphics & Camera page, the Group Frames page's game buffs row and the World
+-- map page's navigation marker row read and write the game's own values through ns.HiddenSettings.
 local SettingsPanel = {}
 ns.SettingsPanel = SettingsPanel
 
@@ -175,12 +174,6 @@ local function buildMail(page)
     for index, key in ipairs(ns.MailBookmarks.KEYS) do
         page:TextBox("left", key, L.MAIL_BOOKMARK:format(index), L.MAIL_BOOKMARK_TIP)
     end
-end
-
--- World map page: what's marked on the map, in rows across the page.
-local function buildWorldMap(page)
-    page:Checkbox("wide", "mapDungeons", L.MAP_DUNGEONS, L.MAP_DUNGEONS_TIP)
-    page:Checkbox("wide", "mapTravel", L.MAP_TRAVEL, L.MAP_TRAVEL_TIP)
 end
 
 -- The places a minimap element can go, as dropdown choices.
@@ -677,25 +670,43 @@ local function watchGameSettings(page, laterKey, isOurs)
     return function() return combat or InCombatLockdown() end
 end
 
+-- A checkbox on one of QoL's pages that shows and changes one of the game's own settings (cvar, "1" or
+-- "0"), as the Graphics & Camera page does its rows: the game keeps it. The row has no reset, so the
+-- page's Defaults button leaves it alone, and it's greyed out while the game wouldn't take it (in
+-- combat, if the game protects it).
+local function gameCheckbox(page, column, cvar, laterKey, label, tooltip)
+    local inCombat = watchGameSettings(page, laterKey, function(changed) return changed == cvar end)
+    local backing = hiddenBacking(page, { cvar = cvar, kind = "checkbox" }, inCombat)
+    backing.reset, backing.isDefault = nil, nil
+    page:Checkbox(column, backing, label, tooltip, { enabled = backing.canChange })
+end
+
+local NAVIGATION_MARKER_CVAR = "showInGameNavigation"
+
+-- World map page: what's marked on the map, in rows across the page, and last the game's navigation
+-- marker. That one is on Forever only, whose options leave its checkbox out; Classic Era has this page
+-- too, so the row checks the client itself.
+local function buildWorldMap(page)
+    page:Checkbox("wide", "mapDungeons", L.MAP_DUNGEONS, L.MAP_DUNGEONS_TIP)
+    page:Checkbox("wide", "mapTravel", L.MAP_TRAVEL, L.MAP_TRAVEL_TIP)
+    if ns.IsForever() and ns.HiddenSettings.IsKnown(NAVIGATION_MARKER_CVAR) then
+        gameCheckbox(page, "wide", NAVIGATION_MARKER_CVAR, "worldMapRefresh", L.NAVIGATION_MARKER,
+            L.NAVIGATION_MARKER_TIP)
+    end
+end
+
 -- Group Frames page (Forever only): the game's own buff icons on the left, the raid manager to hide on
--- the right. The buffs checkbox shows and changes the game's own setting (ns.GroupFrames.GAME_BUFFS_CVAR)
--- through ns.HiddenSettings, as the Graphics & Camera page does its rows: the game keeps it, the row has
--- no reset, so the page's Defaults button leaves it alone, and it's greyed out while the game wouldn't
--- take it (in combat, if the game protects it). Under it the tracked buffs' switch, the icons' size and
--- the countdown numbers (plain options), and the tracked buffs' table across the page: a line per
--- tracked buff (its Show and Position, greyed out where the character doesn't know the spell, with an X),
--- and last a line saying to drop a spell on the table, which adds one. The lines are made as the list
--- grows and reused, each showing the list's entry at its place. Rows are placed once and a table grows
--- downwards, so every row, the right column's too, comes before it. The list isn't an option, so Defaults
--- keeps it.
+-- the right. The buffs checkbox shows and changes the game's own setting (gameCheckbox). Under it the
+-- tracked buffs' switch, the icons' size and the countdown numbers (plain options), and the
+-- tracked buffs' table across the page: a line per tracked buff (its Show and Position, greyed out where
+-- the character doesn't know the spell, with an X), and last a line saying to drop a spell on the table,
+-- which adds one. The lines are made as the list grows and reused, each showing the list's entry at its
+-- place. Rows are placed once and a table grows downwards, so every row, the right column's too, comes
+-- before it. The list isn't an option, so Defaults keeps it.
 local function buildGroupFrames(page)
     local GroupFrames = ns.GroupFrames
-    local cvar = GroupFrames.GAME_BUFFS_CVAR
-    local inCombat = watchGameSettings(page, "groupFramesRefresh", function(changed) return changed == cvar end)
-    local gameBuffs = hiddenBacking(page, { cvar = cvar, kind = "checkbox" }, inCombat)
-    gameBuffs.reset, gameBuffs.isDefault = nil, nil
     page:Header("left", L.SECTION_BUFFS)
-    page:Checkbox("left", gameBuffs, L.GAME_BUFFS, L.GAME_BUFFS_TIP, { enabled = gameBuffs.canChange })
+    gameCheckbox(page, "left", GroupFrames.GAME_BUFFS_CVAR, "groupFramesRefresh", L.GAME_BUFFS, L.GAME_BUFFS_TIP)
     page:Checkbox("left", "groupFrameBuffs", L.GROUP_FRAME_BUFFS, L.GROUP_FRAME_BUFFS_TIP)
     page:Slider("left", "groupFrameBuffSize", L.TRACKED_BUFF_SIZE, TRACKED_BUFF_MIN_SIZE, TRACKED_BUFF_MAX_SIZE,
         pixels, L.TRACKED_BUFF_SIZE_TIP)

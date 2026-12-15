@@ -1582,10 +1582,109 @@ describe("settings pages", function()
     it("puts what's marked on the world map in rows across its page", function()
         local ns = start()
         local page = pages(ns).worldMap
-        T.eq(#page.controls, 2)
+        T.eq(#page.controls, 3)
         T.eq(page.controls[1].key, "mapDungeons")
         T.eq(page.controls[2].key, "mapTravel")
-        T.eq(page.controls[1].column, "wide")
+        T.eq(page.controls[3].name(), "Show the navigation marker", "on Forever, last")
+        T.eq(page.controls[3].tooltip, ns.L.NAVIGATION_MARKER_TIP)
+        T.truthy(page.controls[3].tooltip, "with a tooltip")
+        for _, c in ipairs(page.controls) do T.eq(c.column, "wide") end
+    end)
+
+    -- The World map page's checkbox for the game's navigation marker, nil if it has none.
+    local function navigationMarkerRow(ns)
+        for _, c in ipairs(pages(ns).worldMap.controls) do
+            if c.name() == "Show the navigation marker" then return c end
+        end
+        return nil
+    end
+
+    it("shows the game's navigation marker setting and changes it, keeping no copy", function()
+        local ns = start()
+        local state, c = Stubs.state(), navigationMarkerRow(ns)
+        state.cvars.showInGameNavigation = "1"
+        show(pages(ns).worldMap)
+        T.eq(c.widget:GetChecked(), true, "what the game has when the page opens")
+        c.widget:Click()
+        T.eq(state.cvars.showInGameNavigation, "0")
+        T.eq(c.widget:GetChecked(), false)
+        c.widget:Click()
+        T.eq(state.cvars.showInGameNavigation, "1")
+        T.eq(c.widget:GetChecked(), true)
+        T.eq(QoLDB.options.showInGameNavigation, nil)
+    end)
+
+    it("follows a change to the navigation marker made outside QoL while its page is open", function()
+        local ns = start()
+        local c = navigationMarkerRow(ns)
+        show(pages(ns).worldMap)
+        T.eq(c.widget:GetChecked(), false)
+        Stubs.state().cvars.showInGameNavigation = "1"
+        Stubs.Fire("CVAR_UPDATE", "showInGameNavigation", "1")
+        Stubs.RunTimers()
+        T.eq(c.widget:GetChecked(), true)
+    end)
+
+    it("shows the old value if the game refuses a change to the navigation marker", function()
+        local ns = start()
+        local c = navigationMarkerRow(ns)
+        show(pages(ns).worldMap)
+        Stubs.state().cvarRanges.showInGameNavigation = { 0, 0 } -- the game takes nothing but "0"
+        c.widget:Click()
+        T.eq(Stubs.state().cvars.showInGameNavigation, "0")
+        T.eq(c.widget:GetChecked(), false)
+    end)
+
+    it("resets the map pins with Defaults and leaves the navigation marker alone, as logging in does", function()
+        local ns = Stubs.LoadAddon()
+        local state = Stubs.state()
+        state.cvars.showInGameNavigation = "1" -- not the game default
+        Stubs.InstallSettings()
+        Stubs.Login({ mapDungeons = true, mapTravel = true })
+        loaded = ns
+        local page = pages(ns).worldMap
+        show(page)
+        page.defaultsButton:Click()
+        page.defaultsButton:Click()
+        Stubs.RunTimers()
+        T.eq(ns.Options:Get("mapDungeons"), false)
+        T.eq(ns.Options:Get("mapTravel"), false)
+        T.eq(state.cvars.showInGameNavigation, "1")
+        for _, set in ipairs(state.cvarSets) do
+            T.falsy(set:find("showInGameNavigation", 1, true), "never written: " .. set)
+        end
+        T.eq(navigationMarkerRow(ns).widget:GetChecked(), true)
+    end)
+
+    it("greys out the navigation marker in combat only if the game protects the setting", function()
+        for _, protected in ipairs({ true, false }) do
+            local ns = start()
+            local state, c = Stubs.state(), navigationMarkerRow(ns)
+            state.cvarSecure.showInGameNavigation = protected
+            show(pages(ns).worldMap)
+            T.truthy(c.widget:IsEnabled(), "out of combat")
+            -- As the game: InCombatLockdown is still false while it sends this.
+            Stubs.Fire("PLAYER_REGEN_DISABLED")
+            Stubs.SetCombat(true)
+            T.eq(c.widget:IsEnabled(), not protected, "in combat")
+            c.widget:Click()
+            T.eq(state.cvars.showInGameNavigation, protected and "0" or "1")
+            Stubs.SetCombat(false)
+            T.truthy(c.widget:IsEnabled(), "after combat")
+        end
+    end)
+
+    it("leaves out the navigation marker on a Forever client without the setting", function()
+        local ns = Stubs.LoadAddon()
+        Stubs.state().cvars.showInGameNavigation = nil
+        Stubs.InstallSettings()
+        Stubs.Login()
+        loaded = ns
+        show(pages(ns).worldMap)
+        T.truthy(pages(ns).worldMap.frame:IsVisible())
+        T.eq(#pages(ns).worldMap.controls, 2)
+        T.eq(navigationMarkerRow(ns), nil)
+        T.same(Stubs.state().errors, {})
     end)
 
     it("leaves out the world map page on a client without Forever's maps", function()

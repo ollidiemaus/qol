@@ -26,3 +26,16 @@ Forever's own dungeons have no entrance in the client's tables: Map.db2 has no c
 them and no area trigger leads in. Their places are OpenMap's (v0.8.7, `Data/Forever/Places.lua`,
 MIT), set by hand on the zone maps where players found the entrances. When a new build gives them a
 corpse position, take that instead, as for the old dungeons.
+
+## The navigation marker
+
+The World map page's last row is the game's `showInGameNavigation` CVar, written through
+`ns.HiddenSettings` as the Group Frames page's game buffs checkbox is
+([`group-frames.md`](group-frames.md)): QoL keeps no copy and writes it only on a click, and nothing of
+ours touches the game's marker frame. It has no reset, as it's the game's setting and not one of the
+map pins', so the page's Defaults button leaves it alone.
+
+The row is on Forever only (`ns.IsForever()`, and the client knows the CVar). Retail's options have
+the checkbox, and Classic Era's UI code offers one wherever its client has the setting; as Classic Era has
+the World map page too, the page being there isn't enough. It isn't in `HiddenSettings.SETTINGS`: that
+table is the Graphics & Camera page and `/qol probe`.

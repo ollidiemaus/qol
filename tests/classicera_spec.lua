@@ -167,6 +167,15 @@ describe("QoL on Classic Era", function()
         T.same(Stubs.state().errors, {})
     end)
 
+    it("has no navigation marker on the World map page, even when the client knows the setting", function()
+        local ns = start()
+        T.truthy(C_CVar.GetCVar("showInGameNavigation"), "the client knows it")
+        local keys = {}
+        for _, c in ipairs(ns.SettingsPanel.pages.worldMap.controls) do keys[#keys + 1] = c.key end
+        T.same(keys, { "mapDungeons", "mapTravel" })
+        T.eq(#ns.SettingsPanel.pages.worldMap.controls, 2, "nor a row without an option's key")
+    end)
+
     it("opens the settings window from the information page's button", function()
         local ns = start()
         local info = ns.SettingsPanel.info

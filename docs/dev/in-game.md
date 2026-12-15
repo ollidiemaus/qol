@@ -148,6 +148,11 @@ Things only the real client can confirm:
   (~39.7, 54.0) and the Deeprun Tram (~64.5, 7.6) in Stormwind, Stratholme (~30.8, 15.7) and
   Naxxramas (~31.4, 25.9) in the Eastern Plaguelands, the Menethil Harbor–Auberdine boat at both
   docks, and the ship icon's size next to the others.
+- Navigation marker (Forever): with a quest tracked, ticking Show the navigation marker on the World map
+  page brings the marker up in the game world and unticking takes it away, right away. If it takes a
+  `/reload`, the tooltip has to say so. `/console showInGameNavigation 0` (or `1`) with the page open
+  shows on the checkbox, and a `/reload` keeps what the game has. In combat the checkbox works or is
+  greyed out, with no "tainted by" or blocked action error.
 - Following bars out of space (a druid with several forms, all four bars ticked): enter each form.
   The last ones keep normal bars and Options > Controller says so; unticking the bar that didn't fit
   hides the line. Put a spell on a following bar in slots 297-304 with the game's editor, `/reload`:

@@ -125,7 +125,8 @@ The options are grouped by part of the game, in five groups:
   `advanced`).
 
 Every page is built by `UI/SettingsPage.lua`: two columns of rows, or rows across the
-page (`"wide"`, the Viewport page, as its sliders need the room, and the World map page, with two),
+page (`"wide"`, the Viewport page, as its sliders need the room, and the World map page, with two
+and on Forever a third, the navigation marker),
 or an option in the title bar instead of the Defaults button (`"title"`, the Ring page's switch,
 with the rings' editor below it, and the Click casting page's, with the bindings' editor), each an option's name with a control from the game's own
 templates (`SettingsCheckboxTemplate`, `WowStyle2DropdownTemplate`,
