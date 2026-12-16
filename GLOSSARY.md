@@ -115,7 +115,8 @@ _Avoid_: button bag, button bin, minimap bar
 
 **Junk**:
 What QoL sells for the player when they open a merchant: every grey item, and every item on the junk
-list. An item in an equipment set is never junk.
+list. An item in an equipment set, or in a bag the player excluded from junk selling in the game's bag
+menu, is never junk.
 _Avoid_: greys (that's only part of it), trash, vendor trash
 
 **Junk list**:
