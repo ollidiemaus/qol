@@ -206,12 +206,13 @@ counts as sold once its slot no longer holds its item ID (so does one the player
 followed), and then leaves the sale for good, so one bought back is kept. The bags are checked on
 `BAG_UPDATE_DELAYED`: once a whole batch is gone the next one goes out. Otherwise what's left is asked
 for again `CHECK_SECONDS` (1) after the batch, if its slot still has the item, unlocked, in no set and
-no excluded bag. After `MAX_TRIES` (3) batches in a row that sold nothing it gives up. Only the timer
+no excluded bag. A stack whose size changed is left for the next visit: something bought back or looted
+may have gone onto it. After `MAX_TRIES` (3) batches in a row that sold nothing it gives up. Only the timer
 gives up, so unrelated bag changes don't use up the tries. The stacks asked for go to the back of the
 queue, so a few that never sell don't hold up the rest. Sell-all is sent only once a visit: again, it
 would also take a grey item just bought back. The chat line comes at the end and counts what really
-sold; a second one says how many didn't sell when it gave up. `MERCHANT_CLOSED` must end the sale: with
-no merchant open, `UseContainerItem` uses the item. The buyback list holds 12. Items whose info isn't
+sold; a second one says how many didn't sell when it gave up. `MERCHANT_CLOSED` must end the selling: with
+no merchant open, `UseContainerItem` uses the item. What the server sells after that isn't counted. The buyback list holds 12. Items whose info isn't
 loaded share the wait grey items have (at most a second, `GET_ITEM_INFO_RECEIVED`). Adding is the
 module's (`Merchant.AddJunkFromCursor`, like the reminders' list): the cursor's item is checked with
 `C_Item.GetItemInfo` (grey or no sell price: a chat line, and it stays on the cursor); an item not

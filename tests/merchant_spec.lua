@@ -10,6 +10,17 @@ local function start(savedOptions)
     return ns, Stubs.state()
 end
 
+-- Logged in with a saved Junk list (item IDs) and options.
+local function startWithList(junkList, savedOptions, client)
+    local ns = Stubs.LoadAddon({ client = client })
+    _G.QoLDB = { options = savedOptions, junkList = junkList }
+    Stubs.Fire("ADDON_LOADED", "QoL")
+    Stubs.Fire("PLAYER_LOGIN")
+    Stubs.Fire("PLAYER_ENTERING_WORLD")
+    Stubs.RunTimers()
+    return ns, Stubs.state()
+end
+
 -- The merchant opens, and the frames after it run.
 local function openMerchant()
     Stubs.Fire("MERCHANT_SHOW")
@@ -208,17 +219,6 @@ describe("selling junk", function()
 end)
 
 describe("selling the junk list", function()
-    -- Logged in with a saved Junk list (item IDs) and options.
-    local function startWithList(junkList, savedOptions)
-        local ns = Stubs.LoadAddon()
-        _G.QoLDB = { options = savedOptions, junkList = junkList }
-        Stubs.Fire("ADDON_LOADED", "QoL")
-        Stubs.Fire("PLAYER_LOGIN")
-        Stubs.Fire("PLAYER_ENTERING_WORLD")
-        Stubs.RunTimers()
-        return ns, Stubs.state()
-    end
-
     it("sells listed items one by one after the grey items' sell-all, and says both in one line", function()
         local _, state = startWithList({ 200 })
         Stubs.SetBags({
@@ -320,13 +320,7 @@ describe("selling more junk than the merchant takes at once", function()
 
     -- Logged in with item 200 on the Junk list, at a server that sells at most 20 stacks in one go.
     local function startLimited(client)
-        Stubs.LoadAddon({ client = client })
-        _G.QoLDB = { junkList = { LISTED } }
-        Stubs.Fire("ADDON_LOADED", "QoL")
-        Stubs.Fire("PLAYER_LOGIN")
-        Stubs.Fire("PLAYER_ENTERING_WORLD")
-        Stubs.RunTimers()
-        local state = Stubs.state()
+        local _, state = startWithList({ LISTED }, nil, client)
         state.sellLimit = 20
         return state
     end
@@ -480,6 +474,18 @@ describe("selling more junk than the merchant takes at once", function()
         T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 330c." })
     end)
 
+    it("leaves a stack that grew during the sale, as by something bought back into it", function()
+        local state = startLimited()
+        state.sellLimit = 5
+        fill(10, function() return listed({ count = 2 }) end)
+        openMerchant()
+        Stubs.SetSlot(0, 10, listed({ count = 4 }))
+        wait()
+        T.eq(itemsLeft(state), 1)
+        T.eq(state.bags[0][10].stackCount, 4)
+        T.same(state.messages, { PREFIX .. "Sold 9 junk |4item:items; for 54c." })
+    end)
+
     it("leaves junk that comes into the bags during the sale", function()
         local state = startLimited()
         fill(33, function() return grey() end)
@@ -553,16 +559,6 @@ describe("selling more junk than the merchant takes at once", function()
 end)
 
 describe("bags excluded from junk selling", function()
-    local function startWithList()
-        Stubs.LoadAddon()
-        _G.QoLDB = { junkList = { 200 } }
-        Stubs.Fire("ADDON_LOADED", "QoL")
-        Stubs.Fire("PLAYER_LOGIN")
-        Stubs.Fire("PLAYER_ENTERING_WORLD")
-        Stubs.RunTimers()
-        return Stubs.state()
-    end
-
     -- A grey and a listed item in the backpack and in bag 2.
     local function fillBoth()
         Stubs.SetBags({
@@ -574,7 +570,7 @@ describe("bags excluded from junk selling", function()
     end
 
     it("keeps grey and listed items in an excluded bag, and still uses sell-all for the others", function()
-        local state = startWithList()
+        local _, state = startWithList({ 200 })
         fillBoth()
         Stubs.ExcludeBag(2)
         openMerchant()
@@ -585,7 +581,7 @@ describe("bags excluded from junk selling", function()
     end)
 
     it("keeps what's in an excluded backpack", function()
-        local state = startWithList()
+        local _, state = startWithList({ 200 })
         fillBoth()
         Stubs.ExcludeBag(0)
         openMerchant()
@@ -595,7 +591,7 @@ describe("bags excluded from junk selling", function()
     end)
 
     it("uses sell-all though a grey set item is in an excluded bag", function()
-        local state = startWithList()
+        local _, state = startWithList({ 200 })
         Stubs.SetBags({
             { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
             { bag = 1, slot = 1, itemID = 101, quality = POOR, price = 10, inSet = true },
@@ -607,7 +603,7 @@ describe("bags excluded from junk selling", function()
     end)
 
     it("neither waits for items in an excluded bag nor says anything about them", function()
-        local state = startWithList()
+        local _, state = startWithList({ 200 })
         Stubs.SetBags({ { bag = 1, slot = 1, itemID = 100, quality = POOR, price = 10 } })
         Stubs.UnloadItem(100)
         Stubs.ExcludeBag(1)
@@ -620,7 +616,7 @@ describe("bags excluded from junk selling", function()
     end)
 
     it("keeps what's left in a bag the player excludes during the sale, without a warning", function()
-        local state = startWithList()
+        local _, state = startWithList({ 200 })
         state.sellLimit = 1
         fillBoth()
         openMerchant()

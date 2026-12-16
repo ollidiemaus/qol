@@ -209,14 +209,16 @@ local function endSale(gaveUp)
     if gaveUp and #ended.left > 0 then ns.Print(L.JUNK_NOT_SOLD:format(#ended.left)) end
 end
 
--- Takes out of the sale what has sold, and what is no longer junk.
-local function checkBags()
+-- Takes out of the sale what has sold, and what is no longer the visit's junk: now in a set or an
+-- excluded bag, or a stack whose size changed (something bought back or looted went onto it).
+local function takeOutSold()
     local left = {}
     for _, item in ipairs(sale.left) do
         local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
         if not info or info.itemID ~= item.itemID then
             sale.sold, sale.value, sale.tries = sale.sold + 1, sale.value + item.value, 0
-        elseif not (excluded(item.bag) or keptForSet(item.bag, item.slot)) then
+        elseif (info.stackCount or 1) == item.count and not excluded(item.bag)
+            and not keptForSet(item.bag, item.slot) then
             left[#left + 1] = item
         end
     end
@@ -227,7 +229,7 @@ local sellBatch
 
 -- The batch's time is up.
 local function onBatchTimeout()
-    checkBags()
+    takeOutSold()
     if #sale.left == 0 or sale.tries >= MAX_TRIES then
         endSale(true)
     else
@@ -268,7 +270,7 @@ end
 -- The next batch goes as soon as all of this one has sold; else it waits for its time to be up, as the
 -- rest may still sell. Bag changes that aren't sales change nothing.
 function onBagsChanged()
-    checkBags()
+    takeOutSold()
     if #sale.left == 0 then
         endSale()
     elseif sale.tries == 0 and sale.left[#sale.left].batch ~= batches then
@@ -277,7 +279,7 @@ function onBagsChanged()
 end
 
 function onMerchantClosed()
-    checkBags()
+    takeOutSold()
     endSale()
 end
 

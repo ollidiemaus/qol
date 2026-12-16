@@ -4182,6 +4182,14 @@ function Stubs.LoadItem(itemID)
     Stubs.Fire("GET_ITEM_INFO_RECEIVED", itemID, true)
 end
 
+local function slotInfo(item)
+    return {
+        itemID = item.itemID, quality = item.quality, stackCount = item.count or 1,
+        hasNoValue = item.hasNoValue or false, isLocked = item.isLocked or false,
+        inSet = item.inSet, unsellable = item.unsellable,
+    }
+end
+
 -- The whole bag contents: items ={ { bag, slot, itemID, quality, count, price, hasNoValue, inSet, unsellable } }.
 -- inSet: what the game answers to whether the slot's item is in an equipment set (may be SECRET).
 -- unsellable: the merchant never takes it, though nothing says so.
@@ -4189,11 +4197,7 @@ function Stubs.SetBags(items)
     state.bags = {}
     for bag = 0, 5 do state.bags[bag] = { size = 16 } end
     for _, item in ipairs(items) do
-        state.bags[item.bag][item.slot] = {
-            itemID = item.itemID, quality = item.quality, stackCount = item.count or 1,
-            hasNoValue = item.hasNoValue or false, isLocked = item.isLocked or false,
-            inSet = item.inSet, unsellable = item.unsellable,
-        }
+        state.bags[item.bag][item.slot] = slotInfo(item)
         state.prices[item.itemID] = item.price
         state.qualities[item.itemID] = item.quality
     end
@@ -4202,8 +4206,7 @@ end
 -- One slot's item changes, as when something is bought back or moved: fields as in Stubs.SetBags, nil
 -- to empty it. The bags say so.
 function Stubs.SetSlot(bag, slot, item)
-    state.bags[bag][slot] = item and { itemID = item.itemID, quality = item.quality, stackCount = item.count or 1,
-        hasNoValue = false, isLocked = item.isLocked or false } or nil
+    state.bags[bag][slot] = item and slotInfo(item) or nil
     Stubs.Fire("BAG_UPDATE_DELAYED")
 end
 
