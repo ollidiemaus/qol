@@ -17,13 +17,17 @@ It's made for WoW Forever and also runs on retail (Midnight) and Classic Era (1.
 ### Merchant
 
 - **Sell junk automatically:** every grey item in your bags is sold when you open a merchant. The
-  chat tells you how many items went and for how much. Items in one of your equipment sets are kept.
+  chat tells you how many items went and for how much, and how many couldn't be sold. A lot of junk
+  takes a few seconds; keep the merchant open until the chat line comes. Items in one of your
+  equipment sets are kept, and so is everything in a bag you excluded from junk selling in the game's
+  own menu for that bag.
 - **Junk list:** items that aren't grey but are junk to you (trade goods you never use, old food,
   recipes you know). Drag an item from your bags onto the list at the bottom of the Automation page,
   and from then on every copy of it is sold with the grey items, whatever its quality. The list is the
   same on all your characters; the X on a line takes the item off again. Grey items (junk already) and
   items no merchant pays for can't go on it: the chat says so and the item stays on your cursor.
-  Items in an equipment set are kept here too, and turning Sell junk automatically off stops this as well.
+  Items in an equipment set or an excluded bag are kept here too, and turning Sell junk automatically
+  off stops this as well.
 - **Repair automatically:** your equipment is repaired at every merchant who can repair.
 - **Use guild funds:** repairs come out of the guild bank first, as far as your guild lets you
   withdraw. If that doesn't cover everything, your own gold pays the rest.

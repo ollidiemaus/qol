@@ -187,13 +187,31 @@ then. Selling right in `MERCHANT_SHOW` left the Junk list's sales out of TSM in 
 2026-12-02). `MERCHANT_CLOSED` before that frame cancels both. `SellAllJunkItems` has no hook, so the
 grey items sold that way don't reach TSM, as with the game's own Sell All Junk button. Junk is every grey item plus every item
 on the Junk list (`QoLDB.junkList`, item IDs, account-wide; not an option, so a page's Defaults leaves
-it alone), matched by item ID at any quality, and never an item in an equipment set. Grey items still
+it alone), matched by item ID at any quality, and never an item in an equipment set or in a bag the
+player excluded from junk selling (`GetBackpackSellJunkDisabled` for the backpack, the `ExcludeJunkSell`
+bag flag for the others; Classic Era has neither the first nor the menu, so nothing is excluded there).
+Sell-all leaves excluded bags out by itself, so a grey set item in one doesn't rule it out. Grey items still
 go in the game's single `C_MerchantFrame.SellAllJunkItems` request where the merchant allows it: it
 keeps them easy to buy back and is one request instead of many. That request takes only grey items
 and takes no exceptions, so listed items always go one by one with `C_Container.UseContainerItem`,
 like right-clicks, after it; and while a grey item is kept for a set (or the merchant turns sell-all
 off), the grey items go one by one too. A listed item in a set doesn't stop sell-all, which wouldn't
-touch it. There is no limit on how many go, though the buyback list holds 12. Items whose info isn't
+touch it.
+
+The server sells only so many stacks at once: 33 went in as one sell-all on Forever and about 20 sold.
+Blizzard's UI code names no limit, and whether it belongs to sell-all, to single sales or to both isn't
+known, so the code doesn't rely on the number. The visit's junk is decided once, when selling starts.
+Sell-all goes out with the first batch; everything else goes in batches of `BATCH_SIZE` (10). A stack
+counts as sold once its slot no longer holds its item ID (so does one the player moves away; it isn't
+followed), and then leaves the sale for good, so one bought back is kept. The bags are checked on
+`BAG_UPDATE_DELAYED`: once a whole batch is gone the next one goes out. Otherwise what's left is asked
+for again `CHECK_SECONDS` (1) after the batch, if its slot still has the item, unlocked, in no set and
+no excluded bag. After `MAX_TRIES` (3) batches in a row that sold nothing it gives up. Only the timer
+gives up, so unrelated bag changes don't use up the tries. The stacks asked for go to the back of the
+queue, so a few that never sell don't hold up the rest. Sell-all is sent only once a visit: again, it
+would also take a grey item just bought back. The chat line comes at the end and counts what really
+sold; a second one says how many didn't sell when it gave up. `MERCHANT_CLOSED` must end the sale: with
+no merchant open, `UseContainerItem` uses the item. The buyback list holds 12. Items whose info isn't
 loaded share the wait grey items have (at most a second, `GET_ITEM_INFO_RECEIVED`). Adding is the
 module's (`Merchant.AddJunkFromCursor`, like the reminders' list): the cursor's item is checked with
 `C_Item.GetItemInfo` (grey or no sell price: a chat line, and it stays on the cursor); an item not

@@ -30,6 +30,19 @@ local function keptForSet(bag, slot)
     return not ns.IsUsable(inSet) or inSet
 end
 
+-- Whether the player excluded the bag from junk selling in its menu, or the game doesn't say so usably.
+-- Classic Era has neither the menu nor the backpack's call: nothing is excluded there.
+local function excluded(bag)
+    if not C_Container.GetBackpackSellJunkDisabled then return false end
+    local isExcluded
+    if bag == 0 then
+        isExcluded = C_Container.GetBackpackSellJunkDisabled()
+    else
+        isExcluded = C_Container.GetBagSlotFlag(bag, Enum.BagSlotFlags.ExcludeJunkSell)
+    end
+    return not ns.IsUsable(isExcluded) or isExcluded
+end
+
 -- The Junk list: QoLDB.junkList, the item IDs the player dropped on it, in the order added, the same
 -- on every character. An entry that isn't a number (a newer QoL's) stays, left out of everything.
 local function junkList()
@@ -143,14 +156,14 @@ function Merchant.RemoveJunk(index)
 end
 
 -- The junk in the bags: every grey item and every item on the Junk list that a merchant pays for and
--- that is in no equipment set: { bag, slot, count, value, grey }. Second, the IDs of junk whose info
--- isn't loaded yet, as keys (nil when there are none). Third, whether a grey item is kept because of a
--- set; a locked one counts too, as the lock only says that it's being moved.
+-- that is in no equipment set and no excluded bag: { bag, slot, itemID, count, value, grey }. Second,
+-- the IDs of junk whose info isn't loaded yet, as keys (nil when there are none). Third, whether a grey
+-- item is kept because of a set; a locked one counts too, as the lock only says that it's being moved.
 function Merchant:FindJunk()
     local junk, unloaded, keepsGreySetItem = {}, nil, false
     local onList = listed()
     for bag = 0, lastBag() do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+        for slot = 1, not excluded(bag) and C_Container.GetContainerNumSlots(bag) or 0 do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local grey = info and info.quality == POOR
             if info and info.itemID and not info.hasNoValue and (grey or onList[info.itemID]) then
@@ -163,8 +176,8 @@ function Merchant:FindJunk()
                         unloaded[info.itemID] = true
                     elseif price and price > 0 then
                         local count = info.stackCount or 1
-                        junk[#junk + 1] = { bag = bag, slot = slot, count = count, value = price * count,
-                            grey = grey }
+                        junk[#junk + 1] = { bag = bag, slot = slot, itemID = info.itemID, count = count,
+                            value = price * count, grey = grey }
                     end
                 end
             end
@@ -173,31 +186,123 @@ function Merchant:FindJunk()
     return junk, unloaded, keepsGreySetItem
 end
 
+-- The sale: the server sells only so many stacks at once (about 20, seen on Forever), so the visit's
+-- junk goes in batches, with a look at the bags after each to see what really sold. A stack no longer
+-- in its slot counts as sold and leaves the sale for good, so one bought back is kept. The sale ends
+-- when nothing is left, when MAX_TRIES batches in a row sold nothing, or when the merchant closes.
+local BATCH_SIZE = 10
+local CHECK_SECONDS = 1 -- how long a batch may take before what's left of it is asked for again
+local MAX_TRIES = 3
+-- While selling: { left = the junk not sold yet (FindJunk's), sold, value, tries = the batches in a
+-- row that sold nothing }.
+local sale
+local batches = 0 -- counts the batches and the sales' ends, so only the latest batch's timer acts
+local onBagsChanged, onMerchantClosed
+
+local function endSale(gaveUp)
+    local ended = sale
+    sale = nil
+    batches = batches + 1
+    ns.Events:Off("BAG_UPDATE_DELAYED", onBagsChanged)
+    ns.Events:Off("MERCHANT_CLOSED", onMerchantClosed)
+    if ended.sold > 0 then ns.Print(L.SOLD_JUNK:format(ended.sold, ns.FormatMoney(ended.value))) end
+    if gaveUp and #ended.left > 0 then ns.Print(L.JUNK_NOT_SOLD:format(#ended.left)) end
+end
+
+-- Takes out of the sale what has sold, and what is no longer junk.
+local function checkBags()
+    local left = {}
+    for _, item in ipairs(sale.left) do
+        local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
+        if not info or info.itemID ~= item.itemID then
+            sale.sold, sale.value, sale.tries = sale.sold + 1, sale.value + item.value, 0
+        elseif not (excluded(item.bag) or keptForSet(item.bag, item.slot)) then
+            left[#left + 1] = item
+        end
+    end
+    sale.left = left
+end
+
+local sellBatch
+
+-- The batch's time is up.
+local function onBatchTimeout()
+    checkBags()
+    if #sale.left == 0 or sale.tries >= MAX_TRIES then
+        endSale(true)
+    else
+        sellBatch()
+    end
+end
+
+-- Asks for the next stacks, all the grey ones at once with sellAll. The ones asked for go to the back,
+-- so stacks that don't sell can't keep the others from their turn. A locked one is being moved: left
+-- alone.
+function sellBatch(sellAll)
+    batches = batches + 1
+    local batch = batches
+    sale.tries = sale.tries + 1
+    if sellAll then C_MerchantFrame.SellAllJunkItems() end
+    local left, asked = {}, {}
+    local room = BATCH_SIZE
+    for _, item in ipairs(sale.left) do
+        local ask = sellAll and item.grey
+        if not ask and room > 0 and not C_Container.GetContainerItemInfo(item.bag, item.slot).isLocked then
+            C_Container.UseContainerItem(item.bag, item.slot)
+            ask, room = true, room - 1
+        end
+        if ask then
+            item.batch = batch
+            asked[#asked + 1] = item
+        else
+            left[#left + 1] = item
+        end
+    end
+    for _, item in ipairs(asked) do left[#left + 1] = item end
+    sale.left = left
+    C_Timer.After(CHECK_SECONDS, function()
+        if batch == batches then onBatchTimeout() end
+    end)
+end
+
+-- The next batch goes as soon as all of this one has sold; else it waits for its time to be up, as the
+-- rest may still sell. Bag changes that aren't sales change nothing.
+function onBagsChanged()
+    checkBags()
+    if #sale.left == 0 then
+        endSale()
+    elseif sale.tries == 0 and sale.left[#sale.left].batch ~= batches then
+        sellBatch()
+    end
+end
+
+function onMerchantClosed()
+    checkBags()
+    endSale()
+end
+
 local function sell(junk, keepsGreySetItem)
     if #junk == 0 then return end
 
-    local total, anyGrey = 0, false
-    for _, item in ipairs(junk) do
-        total = total + item.value
-        anyGrey = anyGrey or item.grey
-    end
+    local anyGrey = false
+    for _, item in ipairs(junk) do anyGrey = anyGrey or item.grey end
 
     -- The game's own "sell all junk" is a single request and keeps the buyback list intact, but takes
     -- only grey items. Some merchants turn it off, and it takes no exceptions, so it may not run while
     -- a grey set item is kept; then the grey items go one by one too, like a right-click would sell
-    -- them. Listed items always go one by one.
+    -- them. Listed items always go one by one. It runs only once a visit: later it would also take a
+    -- grey item just bought back.
     local frameAPI = C_MerchantFrame
     local sellAll = anyGrey and not keepsGreySetItem and frameAPI and frameAPI.SellAllJunkItems
         and frameAPI.IsSellAllJunkEnabled and frameAPI.IsSellAllJunkEnabled()
-    if sellAll then frameAPI.SellAllJunkItems() end
-    for _, item in ipairs(junk) do
-        if not (sellAll and item.grey) then C_Container.UseContainerItem(item.bag, item.slot) end
-    end
-    ns.Print(L.SOLD_JUNK:format(#junk, ns.FormatMoney(total)))
+    sale = { left = junk, sold = 0, value = 0, tries = 0 }
+    ns.Events:On("BAG_UPDATE_DELAYED", onBagsChanged)
+    ns.Events:On("MERCHANT_CLOSED", onMerchantClosed)
+    sellBatch(sellAll)
 end
 
 -- A grey item whose info the client hasn't loaded has no price yet, so the junk waits for the
--- client to load it (GET_ITEM_INFO_RECEIVED), at most LOAD_SECONDS, and is then sold all at once:
+-- client to load it (GET_ITEM_INFO_RECEIVED), at most LOAD_SECONDS, and only then sells:
 -- "sell all junk" would sell such an item too, and the count and value said would leave it out.
 -- Closing the merchant ends the wait.
 local LOAD_SECONDS = 1
@@ -225,7 +330,7 @@ function stopWaiting()
 end
 
 function Merchant:SellJunk()
-    if unloadedIDs then return end
+    if unloadedIDs or sale then return end
     local junk, unloaded, keepsGreySetItem = self:FindJunk()
     if not unloaded then
         sell(junk, keepsGreySetItem)
