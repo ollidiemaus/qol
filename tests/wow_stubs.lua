@@ -1229,7 +1229,7 @@ end
 
 -- Takes out what Classic Era (1.15.9) lacks: the tooltip data processor (its tooltips run scripts
 -- instead, Stubs.ShowClassicTooltip), the spell book's skill
--- lines, toys, the addon compartment, combined bags, C_Container's sort, Forever's controller interface, the player
+-- lines, toys, the addon compartment, combined bags, C_Container's sort and junk exclusion, Forever's controller interface, the player
 -- frame's art container (Classic Era's frame is the old one, without a second mana bar), the
 -- minimap's player coordinates and guild banks. Its UI still names the guild bank calls in dead
 -- code; they are gone here, so a call to one fails the spec.
@@ -1238,6 +1238,7 @@ local function makeClassicEra(G)
     G.WOW_PROJECT_ID = G.WOW_PROJECT_CLASSIC
     G.PersonalResourceDisplayFrame = nil
     G.C_Container.GetContainerItemEquipmentSetInfo = nil
+    G.C_Container.GetBackpackSellJunkDisabled = nil
     -- Its hidden settings as /qol probe measured them (1.15.9 build 70576, 2026-10-30): the game
     -- defaults and ranges, Ground Clutter's steps, and no View Distance slider. Each starts at its
     -- game default.
@@ -1610,6 +1611,7 @@ local function install()
 
     G.Enum = {
         ItemQuality = { Poor = 0, Common = 1 },
+        BagSlotFlags = { ExcludeJunkSell = 64 },
         TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Currency = 5, UnitAura = 7, Achievement = 12, Toy = 19,
             Quest = 23 },
         TooltipDataLineType = { SellPrice = 11 },
@@ -1635,6 +1637,30 @@ local function install()
     }
 
     --- Bags and items
+    -- The server answers the sales asked for in one go together, on the next RunTimers: it empties the
+    -- slots, at most state.sellLimit of them (nil: no limit; the rest stay), never an unsellable item's,
+    -- and then says that the bags changed, if any did.
+    local function answerSales()
+        local asked, sold = state.salesAsked, 0
+        state.salesAsked = nil
+        for _, place in ipairs(asked) do
+            local bag = state.bags[place.bag]
+            if bag[place.slot] == place.item and not place.item.unsellable and sold < (state.sellLimit or math.huge) then
+                bag[place.slot] = nil
+                sold = sold + 1
+            end
+        end
+        if sold > 0 then Stubs.Fire("BAG_UPDATE_DELAYED") end
+    end
+    local function requestSale(bag, slot)
+        local item = state.bags[bag] and state.bags[bag][slot]
+        if not item then return end
+        if not state.salesAsked then
+            state.salesAsked = {}
+            state.timers[#state.timers + 1] = answerSales
+        end
+        table.insert(state.salesAsked, { bag = bag, slot = slot, item = item })
+    end
     G.C_Container = {
         GetContainerNumSlots = function(bag) return state.bags[bag] and state.bags[bag].size or 0 end,
         GetContainerItemInfo = function(bag, slot) return state.bags[bag] and state.bags[bag][slot] end,
@@ -1642,7 +1668,16 @@ local function install()
             local item = state.bags[bag] and state.bags[bag][slot]
             return item and item.inSet or false, ""
         end,
-        UseContainerItem = function(bag, slot) table.insert(state.used, bag .. ":" .. slot) end,
+        -- At an open merchant: sells the slot's item (requestSale).
+        UseContainerItem = function(bag, slot)
+            table.insert(state.used, bag .. ":" .. slot)
+            requestSale(bag, slot)
+        end,
+        -- The "sell junk" line of a bag's menu, unticked (state.excludedBags[bag], Stubs.ExcludeBag).
+        GetBackpackSellJunkDisabled = function() return state.excludedBags[0] or false end,
+        GetBagSlotFlag = function(bag, flag)
+            return flag == G.Enum.BagSlotFlags.ExcludeJunkSell and state.excludedBags[bag] or false
+        end,
         SortBags = function() state.sorts = state.sorts + 1 end,
         -- Puts the slot's item on the cursor (state.cursorInfo), as a drag from the bags does.
         PickupContainerItem = function(bag, slot)
@@ -1666,7 +1701,16 @@ local function install()
     --- Merchant
     G.C_MerchantFrame = {
         IsSellAllJunkEnabled = function() return state.sellAllEnabled end,
-        SellAllJunkItems = function() state.soldAll = state.soldAll + 1 end,
+        -- Every grey item, also one in an equipment set, but for those in excluded bags.
+        SellAllJunkItems = function()
+            state.soldAll = state.soldAll + 1
+            for bag = 0, 5 do
+                for slot = 1, state.excludedBags[bag] and 0 or G.C_Container.GetContainerNumSlots(bag) do
+                    local item = state.bags[bag][slot]
+                    if item and item.quality == 0 and not item.hasNoValue then requestSale(bag, slot) end
+                end
+            end
+        end,
     }
     G.CanMerchantRepair = function() return state.canRepair end
     G.GetRepairAllCost = function() return state.repairCost, state.repairCost > 0 end
@@ -2736,6 +2780,7 @@ function Stubs.Reset(options)
         screenWidth = 2560, screenHeight = 1440,
         framerate = 59.7, latencyHome = 45, latencyWorld = 38,
         bags = {}, prices = {}, qualities = {}, unloadedItems = {}, itemRequests = {}, used = {}, soldAll = 0, sellAllEnabled = true,
+        excludedBags = {},
         sorts = 0, combinedBags = true, bagFrames = {},
         equipmentSets = {}, bankPages = { {} },
         canRepair = false, repairCost = 0, repairs = {}, money = 0,
@@ -4137,20 +4182,37 @@ function Stubs.LoadItem(itemID)
     Stubs.Fire("GET_ITEM_INFO_RECEIVED", itemID, true)
 end
 
--- The whole bag contents: items ={ { bag, slot, itemID, quality, count, price, hasNoValue, inSet } }.
+local function slotInfo(item)
+    return {
+        itemID = item.itemID, quality = item.quality, stackCount = item.count or 1,
+        hasNoValue = item.hasNoValue or false, isLocked = item.isLocked or false,
+        inSet = item.inSet, unsellable = item.unsellable,
+    }
+end
+
+-- The whole bag contents: items ={ { bag, slot, itemID, quality, count, price, hasNoValue, inSet, unsellable } }.
 -- inSet: what the game answers to whether the slot's item is in an equipment set (may be SECRET).
+-- unsellable: the merchant never takes it, though nothing says so.
 function Stubs.SetBags(items)
     state.bags = {}
     for bag = 0, 5 do state.bags[bag] = { size = 16 } end
     for _, item in ipairs(items) do
-        state.bags[item.bag][item.slot] = {
-            itemID = item.itemID, quality = item.quality, stackCount = item.count or 1,
-            hasNoValue = item.hasNoValue or false, isLocked = item.isLocked or false,
-            inSet = item.inSet,
-        }
+        state.bags[item.bag][item.slot] = slotInfo(item)
         state.prices[item.itemID] = item.price
         state.qualities[item.itemID] = item.quality
     end
+end
+
+-- One slot's item changes, as when something is bought back or moved: fields as in Stubs.SetBags, nil
+-- to empty it. The bags say so.
+function Stubs.SetSlot(bag, slot, item)
+    state.bags[bag][slot] = item and slotInfo(item) or nil
+    Stubs.Fire("BAG_UPDATE_DELAYED")
+end
+
+-- The player excludes the bag (0: the backpack) from junk selling in its menu.
+function Stubs.ExcludeBag(bag)
+    state.excludedBags[bag] = true
 end
 
 -- The game's "Combine bags" setting turned off, or on again.

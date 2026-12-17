@@ -10,6 +10,17 @@ local function start(savedOptions)
     return ns, Stubs.state()
 end
 
+-- Logged in with a saved Junk list (item IDs) and options.
+local function startWithList(junkList, savedOptions, client)
+    local ns = Stubs.LoadAddon({ client = client })
+    _G.QoLDB = { options = savedOptions, junkList = junkList }
+    Stubs.Fire("ADDON_LOADED", "QoL")
+    Stubs.Fire("PLAYER_LOGIN")
+    Stubs.Fire("PLAYER_ENTERING_WORLD")
+    Stubs.RunTimers()
+    return ns, Stubs.state()
+end
+
 -- The merchant opens, and the frames after it run.
 local function openMerchant()
     Stubs.Fire("MERCHANT_SHOW")
@@ -101,6 +112,7 @@ describe("selling junk", function()
         T.same(state.itemRequests, { 101 })
         Stubs.LoadItem(101)
         T.eq(state.soldAll, 1)
+        Stubs.RunTimers()
         T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 280c." })
         Stubs.AdvanceTime()
         T.eq(state.soldAll, 1, "the timer ends nothing more")
@@ -207,17 +219,6 @@ describe("selling junk", function()
 end)
 
 describe("selling the junk list", function()
-    -- Logged in with a saved Junk list (item IDs) and options.
-    local function startWithList(junkList, savedOptions)
-        local ns = Stubs.LoadAddon()
-        _G.QoLDB = { options = savedOptions, junkList = junkList }
-        Stubs.Fire("ADDON_LOADED", "QoL")
-        Stubs.Fire("PLAYER_LOGIN")
-        Stubs.Fire("PLAYER_ENTERING_WORLD")
-        Stubs.RunTimers()
-        return ns, Stubs.state()
-    end
-
     it("sells listed items one by one after the grey items' sell-all, and says both in one line", function()
         local _, state = startWithList({ 200 })
         Stubs.SetBags({
@@ -287,6 +288,7 @@ describe("selling the junk list", function()
         T.eq(state.itemRequests[#state.itemRequests], 200)
         Stubs.LoadItem(200)
         T.same(state.used, { "0:1" })
+        Stubs.RunTimers()
         T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 1 junk |4item:items; for 60c." })
     end)
 
@@ -309,6 +311,320 @@ describe("selling the junk list", function()
         openMerchant()
         T.same(state.used, { "0:1" })
         T.same(state.errors, {})
+    end)
+end)
+
+describe("selling more junk than the merchant takes at once", function()
+    local PREFIX = "|cff33ff99Quality of Life|r: "
+    local GREY, LISTED = 100, 200
+
+    -- Logged in with item 200 on the Junk list, at a server that sells at most 20 stacks in one go.
+    local function startLimited(client)
+        local _, state = startWithList({ LISTED }, nil, client)
+        state.sellLimit = 20
+        return state
+    end
+
+    local function grey(fields)
+        local item = { itemID = GREY, quality = POOR, price = 10 }
+        for key, value in pairs(fields or {}) do item[key] = value end
+        return item
+    end
+
+    local function listed(fields)
+        local item = { itemID = LISTED, quality = COMMON, price = 3 }
+        for key, value in pairs(fields or {}) do item[key] = value end
+        return item
+    end
+
+    -- Fills the bags from the backpack's first slot on with count items made by make(index).
+    local function fill(count, make)
+        local items = {}
+        for index = 1, count do
+            local item = make(index)
+            item.bag, item.slot = math.floor((index - 1) / 16), (index - 1) % 16 + 1
+            items[index] = item
+        end
+        Stubs.SetBags(items)
+    end
+
+    local function itemsLeft(state)
+        local count = 0
+        for bag = 0, 5 do
+            for slot = 1, 16 do
+                if state.bags[bag][slot] then count = count + 1 end
+            end
+        end
+        return count
+    end
+
+    -- Long enough for any sale to end.
+    local function wait()
+        for _ = 1, 20 do Stubs.AdvanceTime() end
+    end
+
+    it("sells all the grey items in one visit, with one sell-all and one line", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        T.same(state.messages, {}, "no line while junk is left")
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.eq(state.soldAll, 1)
+        T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 330c." })
+    end)
+
+    it("sells all the listed items in one visit, never more than the merchant takes at once", function()
+        local state = startLimited()
+        fill(33, function() return listed() end)
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.eq(#state.used, 33, "each asked for once")
+        T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 99c." })
+    end)
+
+    it("sells a mix of grey and listed items", function()
+        local state = startLimited()
+        fill(50, function(index) return index % 2 == 0 and grey() or listed() end)
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.eq(state.soldAll, 1)
+        T.same(state.messages, { PREFIX .. "Sold 50 junk |4item:items; for 325c." })
+    end)
+
+    it("sells all the grey items one by one where sell-all is turned off", function()
+        local state = startLimited()
+        state.sellAllEnabled = false
+        fill(33, function() return grey() end)
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.eq(state.soldAll, 0)
+        T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 330c." })
+    end)
+
+    it("stops when the merchant closes and says what was sold until then", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        Stubs.Fire("MERCHANT_CLOSED")
+        T.same(state.messages, { PREFIX .. "Sold 20 junk |4item:items; for 200c." })
+        wait()
+        T.eq(itemsLeft(state), 13)
+        T.same(state.used, {})
+        T.eq(#state.messages, 1)
+    end)
+
+    it("says nothing when the merchant closes before anything was sold", function()
+        local state = startLimited()
+        state.sellLimit = 0
+        fill(3, function() return grey() end)
+        openMerchant()
+        Stubs.Fire("MERCHANT_CLOSED")
+        wait()
+        T.same(state.messages, {})
+    end)
+
+    it("gives up on items that don't sell, sells the others, and says how many are left", function()
+        local state = startLimited()
+        fill(40, function(index) return listed({ unsellable = index <= 12 }) end)
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 12)
+        T.same(state.messages, { PREFIX .. "Sold 28 junk |4item:items; for 84c.",
+            PREFIX .. "12 junk |4item:items; couldn't be sold." })
+        local asked = #state.used
+        wait()
+        T.eq(#state.used, asked, "nothing more is asked for")
+    end)
+
+    it("says only what couldn't be sold when nothing sells", function()
+        local state = startLimited()
+        fill(2, function() return grey({ unsellable = true }) end)
+        openMerchant()
+        wait()
+        T.same(state.messages, { PREFIX .. "2 junk |4item:items; couldn't be sold." })
+    end)
+
+    it("doesn't take other bag changes for failed tries", function()
+        local state = startLimited()
+        state.sellLimit = 0
+        fill(2, function() return listed() end)
+        openMerchant()
+        for _ = 1, 10 do Stubs.Fire("BAG_UPDATE_DELAYED") end
+        T.same(state.messages, {})
+        T.eq(#state.used, 2)
+        state.sellLimit = 20
+        wait()
+        T.same(state.messages, { PREFIX .. "Sold 2 junk |4item:items; for 6c." })
+    end)
+
+    it("keeps items bought back during the sale, in their old slot or another", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        Stubs.SetSlot(0, 1, grey())
+        Stubs.SetSlot(4, 1, grey())
+        wait()
+        T.eq(itemsLeft(state), 2)
+        T.truthy(state.bags[0][1])
+        T.truthy(state.bags[4][1])
+        T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 330c." })
+    end)
+
+    it("leaves a stack that grew during the sale, as by something bought back into it", function()
+        local state = startLimited()
+        state.sellLimit = 5
+        fill(10, function() return listed({ count = 2 }) end)
+        openMerchant()
+        Stubs.SetSlot(0, 10, listed({ count = 4 }))
+        wait()
+        T.eq(itemsLeft(state), 1)
+        T.eq(state.bags[0][10].stackCount, 4)
+        T.same(state.messages, { PREFIX .. "Sold 9 junk |4item:items; for 54c." })
+    end)
+
+    it("leaves junk that comes into the bags during the sale", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        Stubs.SetSlot(4, 1, listed())
+        wait()
+        T.truthy(state.bags[4][1])
+        T.eq(itemsLeft(state), 1)
+    end)
+
+    it("leaves a slot alone that got another item or is locked", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        Stubs.SetSlot(2, 1, { itemID = 300, quality = COMMON })
+        state.bags[1][16].isLocked = true
+        wait()
+        T.eq(itemsLeft(state), 2)
+        T.eq(state.bags[2][1].itemID, 300)
+        T.truthy(state.bags[1][16])
+        T.eq(state.messages[2], PREFIX .. "1 junk |4item:items; couldn't be sold.")
+    end)
+
+    it("keeps set items through the retries, also one that joins a set during the sale", function()
+        local state = startLimited()
+        fill(33, function(index) return grey({ inSet = index == 1 }) end)
+        state.sellLimit = 5
+        openMerchant()
+        state.bags[2][1].inSet = true
+        wait()
+        T.eq(itemsLeft(state), 2)
+        T.truthy(state.bags[0][1])
+        T.truthy(state.bags[2][1])
+        T.eq(state.soldAll, 0)
+        T.same(state.messages, { PREFIX .. "Sold 31 junk |4item:items; for 310c." })
+    end)
+
+    it("starts afresh when the merchant is opened again during a sale", function()
+        local state = startLimited()
+        fill(33, function() return grey() end)
+        openMerchant()
+        Stubs.Fire("MERCHANT_CLOSED")
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.eq(state.soldAll, 2)
+        T.same(state.messages, { PREFIX .. "Sold 20 junk |4item:items; for 200c.",
+            PREFIX .. "Sold 13 junk |4item:items; for 130c." })
+    end)
+
+    it("hears bag changes only during the sale", function()
+        startLimited()
+        fill(33, function() return grey() end)
+        T.falsy(Stubs.Listens("BAG_UPDATE_DELAYED"))
+        openMerchant()
+        T.truthy(Stubs.Listens("BAG_UPDATE_DELAYED"))
+        wait()
+        T.falsy(Stubs.Listens("BAG_UPDATE_DELAYED"))
+    end)
+
+    it("sells everything on Classic Era without sell-all", function()
+        local state = startLimited("classicEra")
+        _G.C_MerchantFrame = nil
+        fill(33, function(index) return index % 2 == 0 and grey() or listed() end)
+        openMerchant()
+        wait()
+        T.eq(itemsLeft(state), 0)
+        T.same(state.messages, { PREFIX .. "Sold 33 junk |4item:items; for 211c." })
+        T.same(state.errors, {})
+    end)
+end)
+
+describe("bags excluded from junk selling", function()
+    -- A grey and a listed item in the backpack and in bag 2.
+    local function fillBoth()
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 0, slot = 2, itemID = 200, quality = COMMON, price = 3 },
+            { bag = 2, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 2, slot = 2, itemID = 200, quality = COMMON, price = 3 },
+        })
+    end
+
+    it("keeps grey and listed items in an excluded bag, and still uses sell-all for the others", function()
+        local _, state = startWithList({ 200 })
+        fillBoth()
+        Stubs.ExcludeBag(2)
+        openMerchant()
+        T.eq(state.soldAll, 1)
+        T.same(state.used, { "0:2" })
+        T.truthy(state.bags[2][1])
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 13c." })
+    end)
+
+    it("keeps what's in an excluded backpack", function()
+        local _, state = startWithList({ 200 })
+        fillBoth()
+        Stubs.ExcludeBag(0)
+        openMerchant()
+        T.same(state.used, { "2:2" })
+        T.truthy(state.bags[0][1])
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 13c." })
+    end)
+
+    it("uses sell-all though a grey set item is in an excluded bag", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({
+            { bag = 0, slot = 1, itemID = 100, quality = POOR, price = 10 },
+            { bag = 1, slot = 1, itemID = 101, quality = POOR, price = 10, inSet = true },
+        })
+        Stubs.ExcludeBag(1)
+        openMerchant()
+        T.eq(state.soldAll, 1)
+        T.truthy(state.bags[1][1])
+    end)
+
+    it("neither waits for items in an excluded bag nor says anything about them", function()
+        local _, state = startWithList({ 200 })
+        Stubs.SetBags({ { bag = 1, slot = 1, itemID = 100, quality = POOR, price = 10 } })
+        Stubs.UnloadItem(100)
+        Stubs.ExcludeBag(1)
+        state.itemRequests = {}
+        openMerchant()
+        T.same(state.itemRequests, {})
+        Stubs.AdvanceTime()
+        T.eq(state.soldAll, 0)
+        T.same(state.messages, {})
+    end)
+
+    it("keeps what's left in a bag the player excludes during the sale, without a warning", function()
+        local _, state = startWithList({ 200 })
+        state.sellLimit = 1
+        fillBoth()
+        openMerchant()
+        Stubs.ExcludeBag(2)
+        for _ = 1, 10 do Stubs.AdvanceTime() end
+        T.truthy(state.bags[2][1])
+        T.truthy(state.bags[2][2])
+        T.same(state.messages, { "|cff33ff99Quality of Life|r: Sold 2 junk |4item:items; for 13c." })
     end)
 end)
 

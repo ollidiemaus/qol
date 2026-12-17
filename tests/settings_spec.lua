@@ -1133,7 +1133,8 @@ describe("settings pages", function()
         c.row:RunScript("OnEnter")
         T.eq(GameTooltip.lines[1].text, "Sell junk automatically")
         T.eq(GameTooltip.lines[2].text, "Sells all grey (poor quality) items, and the items on your Junk list (below), "
-            .. "when you open a merchant. Items in an equipment set are kept.")
+            .. "when you open a merchant. Items in an equipment set are kept, and so is everything in a bag you "
+            .. "excluded from junk selling in the bag's menu.")
         T.truthy(GameTooltip.shown)
         c.widget:RunScript("OnLeave")
         T.falsy(GameTooltip.shown)

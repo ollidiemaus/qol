@@ -47,9 +47,15 @@ Things only the real client can confirm:
   also with sound effects off, and not with all sound off.
 - Junk selling and repairs (including guild repairs) at a merchant. Right after login a grey item
   the client hasn't loaded yet makes junk selling wait for `GET_ITEM_INFO_RECEIVED` (at most a
-  second, `Merchant:SellJunk`); it then sells everything at once with the right count and value.
+  second, `Merchant:SellJunk`); it then sells everything with the right count and value.
 - A grey item in an equipment set stays in the bags when junk is sold, and a second copy of it outside
   the set is sold (the game's sell-all isn't used then; the items go one by one).
+- Not yet tried in game: selling a lot of junk on Forever. More than 20 stacks of grey items go in one
+  visit, with one chat line at the end whose count and gold are right; the same with Junk list items
+  among them (if this shows whether sell-all or single sales have the limit, write it down in
+  `tooltips-chat-bags-mail.md`). An item bought back during the sale stays in the bags. Closing the
+  merchant midway says what was sold until then. Grey and Junk list items in a bag, and in the
+  backpack, excluded from junk selling in the bag's menu stay and aren't counted.
 - Not yet tried in game: the Junk list. A white item dragged from the bags onto the Automation page's
   list shows its icon and name; at a merchant every stack of it is sold one by one after the grey
   items' sell-all, in one chat line; a grey or no-price item is refused with a chat line and stays on
