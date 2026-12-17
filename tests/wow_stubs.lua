@@ -1614,8 +1614,18 @@ local function install()
     -- The interface style: Stubs.SetControllerUI switches to the controller interface.
     G.C_InputInterfaceStyle = { GetCurrentStyle = function() return state.interfaceStyle end }
     -- Forever's manager of the windows that have the controller: Stubs.SetControllerWindow sets the
-    -- one it has.
-    G.GamepadMode = { FrameControlsManager = { GetActiveFrame = function() return state.controllerWindow end } }
+    -- one it has, and a window of an addon's joins with FrameShown and leaves with FrameHidden, which
+    -- the game refuses in combat.
+    local manager = { GetActiveFrame = function() return state.controllerWindow end }
+    function manager:FrameShown(frame)
+        if state.combat then error("FrameShown refused to an addon in combat") end
+        state.controllerWindow = frame
+    end
+    function manager:FrameHidden(frame)
+        if state.combat then error("FrameHidden refused to an addon in combat") end
+        if state.controllerWindow == frame then state.controllerWindow = nil end
+    end
+    G.GamepadMode = { FrameControlsManager = manager }
     G.C_EventUtils = { IsEventValid = function(event) return not state.unknownEvents[event] end }
     G.EventRegistry = {
         RegisterCallback = function(_, event, fn, owner)
@@ -1631,6 +1641,8 @@ local function install()
     }
 
     G.Enum = {
+        AddOnRestrictionType = { Combat = 0, Encounter = 1 },
+        AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 },
         ItemQuality = { Poor = 0, Common = 1 },
         BagSlotFlags = { ExcludeJunkSell = 64 },
         TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Currency = 5, UnitAura = 7, Achievement = 12, Toy = 19,

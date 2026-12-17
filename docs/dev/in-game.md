@@ -137,15 +137,20 @@ Things only the real client can confirm:
   checkboxes and dropdowns working, dependent options greyed out, and the Defaults button asking
   first. The Ring page: the switch in the title bar lined up with the title, the parchment below
   the divider, nothing past the page's edges (English and German).
-- Long settings pages, before they ship, on a Steam Deck in Forever's controller interface, with enough
-  reminders to overflow the Cooldown Manager page: the cursor gets into the window at all (if not, the
-  window has to join the controller's windows first, see `settings-window.md`), the right stick scrolls
-  the page, and the cursor gets to every row and to none out of view. If either of these two fails, the reminders and tracked buffs tables get page
-  buttons instead of scrolling (#176). With the mouse: the wheel over rows, controls and the title,
-  dragging the scroll bar, a spell dropped while scrolled, and no click, drop or tooltip from a row
-  scrolled out under the title or past the bottom edge. Dropdowns and sliders on a scrolled page. No
-  scroll bar on a page that fits, the Back buttons page (the highest) included. The bar clear of the
-  rows and the X buttons, on Classic Era too (a long Junk list).
+- The settings window with the controller: B closes it and the D-pad is back on the action bars at
+  once. Combat starting while it's open gives the D-pad and buttons back, closing it in combat too, and
+  the cursor returns after combat. Change a back button's bar or key and tick a following bar: they
+  apply with the window open. The game must not freeze on closing it, nor on closing the game's options
+  or menu afterwards. Open it with the bags or the map open, and the color picker from it.
+- Long settings pages, before they ship, on a Steam Deck in Forever's controller interface, with
+  enough reminders to overflow the Cooldown Manager page: the cursor gets into the window, the right
+  stick scrolls the page, and the cursor gets to every row and to none out of view. If either of
+  these two fails, the reminders and tracked buffs tables get page buttons instead of scrolling
+  (#176). With the mouse: the wheel over rows, controls and the title, dragging the scroll bar, a
+  spell dropped while scrolled, and no click, drop or tooltip from a row scrolled out under the
+  title or past the bottom edge. Dropdowns and sliders on a scrolled page. No scroll bar on a page
+  that fits, the Back buttons page (the highest) included. The bar clear of the rows and the X
+  buttons, on Classic Era too (a long Junk list).
 - The zeppelin and tram pins' icons next to the boats', on zone and continent maps.
 - Hidden button borders on every bar (also the stance and pet bars): square icons, the mouseover,
   pressed and checked (auto attack, an active stance) textures, the red auto attack flash, the

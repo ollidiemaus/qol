@@ -84,10 +84,50 @@ function Window.New()
     container:SetHeight(PAGE_HEIGHT)
     window.container = container
 
-    frame:SetScript("OnShow", function() window:Select(window.selected) end)
+    frame:SetScript("OnShow", function()
+        window:Select(window.selected)
+        window:ShareController()
+    end)
+    frame:SetScript("OnHide", function()
+        -- In combat it has given the controller back already.
+        if not InCombatLockdown() then window:SetController(false) end
+    end)
     -- Forever's controller navigation calls it when the window gets the controller.
     function frame.OnSmartNavFocus() window:ScrollWithStick() end
+    ns.OnControllerUIChange(function() window:ShareController() end)
+    -- Sent just before the game starts to refuse addons in combat. Kept through combat, the controller
+    -- couldn't be given back when the window closes, and the D-pad would stay off the action bars.
+    function window.onRestriction(_, restriction, state)
+        if restriction ~= Enum.AddOnRestrictionType.Combat then return end
+        if state ~= Enum.AddOnRestrictionState.Activating then return end
+        window:SetController(false)
+        window:ShareController()
+    end
     return window
+end
+
+-- Joins the game's windows that have the controller, so its cursor gets into ours, or leaves them. The
+-- game only does it itself for windows opened with ShowUIPanel.
+function Window:SetController(has)
+    local manager = GamepadMode and GamepadMode.FrameControlsManager
+    if not (manager and manager.FrameShown and manager.FrameHidden) or has == (self.hasController or false) then
+        return
+    end
+    self.hasController = has
+    if has then
+        ns.Events:On("ADDON_RESTRICTION_STATE_CHANGED", self.onRestriction)
+        manager:FrameShown(self.frame)
+    else
+        ns.Events:Off("ADDON_RESTRICTION_STATE_CHANGED", self.onRestriction)
+        manager:FrameHidden(self.frame)
+    end
+end
+
+-- Has the controller while the window is open in Forever's controller interface, out of combat.
+function Window:ShareController()
+    ns.Later("settingsWindowController", function()
+        self:SetController(self.frame:IsShown() and ns.IsControllerUI())
+    end)
 end
 
 -- A group's header at the end of the list: the pages added after it are the group's. A header's

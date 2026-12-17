@@ -149,10 +149,16 @@ stay outside it.
   (`SmartNavigation:SetScrollFrameForFrame`, as the game's mail and quest windows do), so
   `Window:ScrollWithStick` sets the shown page's, on each selection and when the window gets the
   controller (`OnSmartNavFocus`), out of combat only, as the call is refused in it.
-- From the source, a window gets the controller through `ShowUIPanel` or
-  `GamepadMode.FrameControlsManager:FrameShown`. Ours calls neither, so without more the cursor and the
-  stick wouldn't reach it. Not settled in game yet. Joining has a price: `ns.ControllerWindowOpen` is
-  true then, so the back buttons and rings would take changes only once the window closes.
+- A window gets the controller through `ShowUIPanel` or `GamepadMode.FrameControlsManager:FrameShown`;
+  with neither, the cursor and the stick never reached ours (2026-12-17, Steam Deck). So in the
+  controller interface the window joins the manager while it's open (`Window:ShareController`) and
+  leaves it as it closes. The game refuses both calls to addons in combat, so it leaves on
+  `ADDON_RESTRICTION_STATE_CHANGED`, sent just before that, and joins again after combat: staying would
+  keep the D-pad off the action bars until combat ends, even with the window closed. With the
+  controller, B presses the window's close button (`SmartNavigation:AttemptClose`).
+- `ns.ControllerWindowOpen` is true for our window too, which hides the trigger toggle's marker.
+  `ns.LaterOutsideWindows` doesn't wait for it (`ns.ControllerGameWindowOpen`): the freeze it guards
+  against came from the game's own windows closing, and what's changed in ours should apply at once.
 - A table's frame is only its captions' line, with the lines hanging below it: it takes drops
   (`OnMouseUp`), which makes it a button for the cursor, and around the whole table it would be the
   one nearest the middle while the stick scrolls.
@@ -273,7 +279,7 @@ while `GamepadFrameControlsManager` had the settings as its window, and again on
 `UPDATE_BINDINGS` that closing fires. So the back buttons and the rings, the only features that set
 bindings or secure attributes in the controller interface, change nothing while a window of the
 game has the controller: they go through `ns.LaterOutsideWindows` (`Core/Later.lua`), which holds
-their updates while `ns.ControllerWindowOpen()` (`GamepadMode.FrameControlsManager:GetActiveFrame()`,
+their updates while `ns.ControllerGameWindowOpen()` (`GamepadMode.FrameControlsManager:GetActiveFrame()`,
 if shown: the settings, the game menu, the bags...). Bindings already set stay while a window is
 open (they aren't priority overrides, so the window's own win); only changes are held back. A
 `C_Timer.After` check every half second lets them go once one check found no window and the one

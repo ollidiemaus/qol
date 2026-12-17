@@ -1108,6 +1108,56 @@ describe("settings pages", function()
         T.eq(page.scroll:GetVerticalScroll(), at)
     end)
 
+    -- The window that has the controller, once what waits for the next frame ran.
+    local function controllerWindow()
+        Stubs.RunTimers()
+        return Stubs.state().controllerWindow
+    end
+
+    -- Combat starting as in the game, which says so before it refuses addons anything.
+    local function enterCombat()
+        Stubs.Fire("ADDON_RESTRICTION_STATE_CHANGED", Enum.AddOnRestrictionType.Combat,
+            Enum.AddOnRestrictionState.Activating)
+        Stubs.SetCombat(true)
+    end
+
+    it("takes the controller while it's open, in the controller interface", function()
+        local ns = start(nil, true)
+        ns.SettingsPanel:Open()
+        T.eq(controllerWindow(), nil, "not with keyboard and mouse")
+        Stubs.SetControllerUI(true)
+        Stubs.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+        T.eq(controllerWindow(), QoLSettings, "switched to while it's open")
+        QoLSettings.CloseButton:Click()
+        T.eq(Stubs.state().controllerWindow, nil, "given back at once")
+        ns.SettingsPanel:Open()
+        T.eq(controllerWindow(), QoLSettings)
+        Stubs.SetControllerUI(false)
+        Stubs.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+        T.eq(controllerWindow(), nil)
+    end)
+
+    it("gives the controller back when combat starts, and takes it again after", function()
+        local ns = start(nil, true)
+        Stubs.SetControllerUI(true)
+        ns.SettingsPanel:Open()
+        T.eq(controllerWindow(), QoLSettings)
+        Stubs.Fire("ADDON_RESTRICTION_STATE_CHANGED", Enum.AddOnRestrictionType.Encounter,
+            Enum.AddOnRestrictionState.Activating)
+        T.eq(controllerWindow(), QoLSettings, "only combat takes it away")
+        enterCombat()
+        T.eq(controllerWindow(), nil)
+        Stubs.SetCombat(false)
+        T.eq(controllerWindow(), QoLSettings)
+        enterCombat()
+        QoLSettings:Hide()
+        ns.SettingsPanel:Open()
+        T.eq(controllerWindow(), nil, "opened in combat")
+        QoLSettings:Hide()
+        Stubs.SetCombat(false)
+        T.eq(controllerWindow(), nil, "closed again before it ended")
+    end)
+
     it("has the controller's right stick scroll the page shown, out of combat only", function()
         local ns = start(nil, true)
         local scrolled = {}
