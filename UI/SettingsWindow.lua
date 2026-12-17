@@ -27,13 +27,14 @@ local PAGE_HEIGHT = 601
 Window.PAGE_WIDTH = WIDTH - LIST_X - LIST_WIDTH - PAGE_GAP - PAGE_RIGHT
 Window.PAGE_HEIGHT = PAGE_HEIGHT
 -- The list as the game's draws it (Blizzard_CategoryList): a header for each group, a button for
--- each of its pages below it, and a spacer between groups.
+-- each of its pages below it, and a spacer between groups, less than the game's 18 so that all of
+-- Forever's pages fit.
 local HEADER_HEIGHT = 30
 local HEADER_LABEL_X = 20
 local HEADER_ARTS = 3  -- Options_CategoryHeader_1 to _3, taken in turn
 local BUTTON_WIDTH, BUTTON_HEIGHT = 175, 20
 local BUTTON_GAP = 2
-local GROUP_GAP = 18
+local GROUP_GAP = 10
 local LABEL_X = 36
 
 -- A list button as the game's list shows it: white on the selected page's highlight, else gold,
