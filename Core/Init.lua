@@ -86,14 +86,25 @@ function ns.OnControllerUIChange(fn)
     ns.Events:On("INPUT_DEVICE_INTERFACE_TRANSITION", fn)
 end
 
--- In the controller interface, a window of the game that has the controller (the settings, the
--- game menu, bags...): Forever's GamepadFrameControlsManager keeps it as its active frame while it
--- is open. A hidden one left behind doesn't count.
-function ns.ControllerWindowOpen()
-    if not ns.IsControllerUI() then return false end
+-- In the controller interface, the window that has the controller (the game's settings, its menu,
+-- bags, our settings window...), or nil: Forever's GamepadFrameControlsManager keeps it as its active
+-- frame while it is open. A hidden one left behind doesn't count.
+local function controllerWindow()
+    if not ns.IsControllerUI() then return nil end
     local manager = GamepadMode and GamepadMode.FrameControlsManager
     local frame = manager and manager.GetActiveFrame and manager:GetActiveFrame()
-    return type(frame) == "table" and type(frame.IsShown) == "function" and frame:IsShown() == true
+    if type(frame) == "table" and type(frame.IsShown) == "function" and frame:IsShown() == true then return frame end
+    return nil
+end
+
+function ns.ControllerWindowOpen()
+    return controllerWindow() ~= nil
+end
+
+-- The same, but for our settings window: what is changed in it applies while it's open.
+function ns.ControllerGameWindowOpen()
+    local window = controllerWindow()
+    return window ~= nil and window ~= QoLSettings
 end
 
 -- The bar on a page (1 to 3) that a setting of the game gives to its stance or possess bar, if any.

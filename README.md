@@ -695,15 +695,18 @@ On Classic Era the pages leave out what it doesn't have: Sort on open, mana in b
 form, guild bank repairs, the addon compartment's place, the calendar button and the player
 coordinates. Junk selling and repairs with your own gold work as everywhere.
 
-Every page fits without scrolling, most in two columns, and every option's name fits on one line,
-in English and German; point at it for the whole story. With a controller, the
-arrows next to a viewport margin move it one pixel per press. In Forever's controller interface a
-dropdown doesn't open its list: each press (or click) switches it to the next choice, as the game
-froze when its options closed after one of these lists had been opened there. Changes apply right
-away, key bindings set on the Back buttons page too; the few that touch protected parts of the
-interface (action bars, key bindings, viewport, system bar) wait until you leave combat. In
-Forever's controller interface the back buttons and the rings also wait until the game's options
-and menu are closed (a second at most).
+Most pages have two columns and fit the window; one with a long list (your reminders, tracked
+buffs or junk, or the addon buttons) scrolls, with the mouse wheel, its scroll bar or the
+controller's right stick. In Forever's controller interface the controller's cursor moves
+through the window, and the window hands the controller back while you're in combat. Every
+option's name fits on one line, in English and German; point at it for the whole story. With a
+controller, the arrows next to a viewport margin move it one pixel per press. In Forever's
+controller interface a dropdown doesn't open its list: each press (or click) switches it to the
+next choice, as the game froze when its options closed after one of these lists had been opened
+there. Changes apply right away, key bindings set on the Back buttons page too; the few that
+touch protected parts of the interface (action bars, key bindings, viewport, system bar) wait
+until you leave combat. In Forever's controller interface the back buttons and the rings also
+wait until the game's options and menu are closed (a second at most).
 
 Forever's beta can freeze when you close its options after changing something there with the
 controller interface on (its own Invert X Axis did it). Quality of Life's settings are in their own

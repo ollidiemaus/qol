@@ -150,7 +150,7 @@ slot (both emulators' Well Fed group); they're in the Well Fed preset's spell li
 has entries, `SPELLS_CHANGED` refreshes the row and tells the page (`Reminders.OnChange`), so
 learning a spell shows its reminder and ungreys its line. The page's own lines are table lines made
 as the list grows and reused: each shows the entry at its place, so removing one moves the rest up.
-The page doesn't scroll, so a very long list runs past the window's bottom.
+A list too long for the window makes the page scroll ([`settings-window.md`](settings-window.md)).
 
 The reminder row is placed with `Core/Mover.lua` (`ns.NewMover`), which the addon bar uses too (see
 [`minimap.md`](minimap.md)). The mover keeps the unlocked state from load on and takes its frame with

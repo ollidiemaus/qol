@@ -417,6 +417,26 @@ function Stubs.Type(box, text)
     box:SetText(text)
 end
 
+-- A ScrollFrame, with ScrollFrameTemplate's scroll bar: it scrolls as far as its child is higher than
+-- itself, the wheel in steps of 30, and shows the bar while there is something to scroll if told to
+-- with SetHideIfUnscrollable (else always). As in the game, SetVerticalScroll takes any offset.
+function Stubs.MakeScrollFrame(frame)
+    local child
+    local offset = 0
+    function frame:SetScrollChild(newChild) child = newChild child.parent = self end
+    function frame:GetScrollChild() return child end
+    function frame:GetVerticalScroll() return offset end
+    function frame:SetVerticalScroll(newOffset) offset = newOffset end
+    function frame:GetVerticalScrollRange() return math.max(0, (child and child:GetHeight() or 0) - self:GetHeight()) end
+    if frame.template ~= "ScrollFrameTemplate" then return end
+    frame.ScrollBar = newRegion("EventFrame", frame)
+    function frame.ScrollBar:SetHideIfUnscrollable(hide) self.hideIfUnscrollable = hide end
+    function frame.ScrollBar:IsShown() return not self.hideIfUnscrollable or frame:GetVerticalScrollRange() > 0 end
+    frame:SetScript("OnMouseWheel", function(self, delta)
+        self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange(), offset - 30 * delta)))
+    end)
+end
+
 -- MinimalSliderWithSteppersTemplate: a slider with a step arrow on each side and its value in
 -- RightText. As in the game, a new value (dragged, stepped or set) fires OnValueChanged, the same
 -- value again doesn't.
@@ -1507,6 +1527,7 @@ local function install()
             function frame:SetValue(value) self.value = value end
             function frame:GetValue() return self.value or 0 end
         end
+        if kind == "ScrollFrame" then Stubs.MakeScrollFrame(frame) end
         if kind == "Cooldown" then
             function frame:SetCooldownFromDurationObject(duration) self.duration = duration end
             function frame:SetCooldown(start, duration) self.duration = { start = start, seconds = duration } end
@@ -1593,8 +1614,18 @@ local function install()
     -- The interface style: Stubs.SetControllerUI switches to the controller interface.
     G.C_InputInterfaceStyle = { GetCurrentStyle = function() return state.interfaceStyle end }
     -- Forever's manager of the windows that have the controller: Stubs.SetControllerWindow sets the
-    -- one it has.
-    G.GamepadMode = { FrameControlsManager = { GetActiveFrame = function() return state.controllerWindow end } }
+    -- one it has, and a window of an addon's joins with FrameShown and leaves with FrameHidden, which
+    -- the game refuses in combat.
+    local manager = { GetActiveFrame = function() return state.controllerWindow end }
+    function manager:FrameShown(frame)
+        if state.combat then error("FrameShown refused to an addon in combat") end
+        state.controllerWindow = frame
+    end
+    function manager:FrameHidden(frame)
+        if state.combat then error("FrameHidden refused to an addon in combat") end
+        if state.controllerWindow == frame then state.controllerWindow = nil end
+    end
+    G.GamepadMode = { FrameControlsManager = manager }
     G.C_EventUtils = { IsEventValid = function(event) return not state.unknownEvents[event] end }
     G.EventRegistry = {
         RegisterCallback = function(_, event, fn, owner)
@@ -1610,6 +1641,8 @@ local function install()
     }
 
     G.Enum = {
+        AddOnRestrictionType = { Combat = 0, Encounter = 1 },
+        AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 },
         ItemQuality = { Poor = 0, Common = 1 },
         BagSlotFlags = { ExcludeJunkSell = 64 },
         TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Currency = 5, UnitAura = 7, Achievement = 12, Toy = 19,

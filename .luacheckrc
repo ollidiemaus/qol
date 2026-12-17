@@ -49,7 +49,7 @@ read_globals = {
     "ChatFrameToggleVoiceMuteButton", "TextToSpeechButtonFrame", "BuffFrameTooltip", "CharacterFrame", "PaperDollFrame",
     "InCombatLockdown", "IsInGroup", "IsResting", "IsMounted", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitInRange", "UnitOnTaxi", "UnitLevel", "GetMaxPlayerLevel",
     "UnitCanAttack", "GetPhysicalScreenSize", "ReloadUI", "IsSecureCmd", "geterrorhandler", "CinematicFrame", "MovieFrame",
-    "IsShiftKeyDown", "GamepadMainActionBarFrame", "GamepadMode", "SettingsPanel", "GameMenuFrame", "GetCursorPosition", "GetCursorInfo", "GetActionInfo",
+    "IsShiftKeyDown", "GamepadMainActionBarFrame", "GamepadMode", "SmartNavigation", "QoLSettings", "SettingsPanel", "GameMenuFrame", "GetCursorPosition", "GetCursorInfo", "GetActionInfo",
     "SecureHandlerWrapScript", "SecureHandlerExecute", "RegisterStateDriver", "GamepadActionBarEditFrame", "GamepadActionBarBindingUtil", "EditModeManagerFrame",
     "MailFrame", "SendMailFrame", "SendMailNameEditBox", "SendMailSubjectEditBox",
     -- Performance

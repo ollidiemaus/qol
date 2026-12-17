@@ -14,7 +14,7 @@ local _, ns = ...
 -- whatever the game does with a timer started from a timer, which is why this isn't C_Timer.After(0).
 --
 -- ns.LaterOutsideWindows also keeps away from the windows of the game that have the controller in
--- Forever's controller interface (ns.ControllerWindowOpen: the settings, the game menu, bags...).
+-- Forever's controller interface (ns.ControllerGameWindowOpen: the settings, the game menu, bags...).
 -- Those windows drive the controller with key bindings and focus handling of their own, and the game
 -- froze when the settings closed after the back buttons had been changed in them. In that interface
 -- such a request runs only from a check made every half second, once a check found no window and the
@@ -48,7 +48,7 @@ local function queue(key, request)
 end
 
 local function checkWindows()
-    if ns.ControllerWindowOpen() then
+    if ns.ControllerGameWindowOpen() then
         windowSeen = true
     elseif windowSeen then
         windowSeen = false
@@ -83,7 +83,7 @@ local function runPending()
             request.released = nil
             if InCombatLockdown() and not request.inCombat then
                 afterCombat[key] = request
-            elseif request.outsideWindows and ns.IsControllerUI() and (not released or ns.ControllerWindowOpen()) then
+            elseif request.outsideWindows and ns.IsControllerUI() and (not released or ns.ControllerGameWindowOpen()) then
                 waitForWindows(key, request)
             else
                 request.fn()

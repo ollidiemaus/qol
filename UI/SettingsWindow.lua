@@ -84,8 +84,50 @@ function Window.New()
     container:SetHeight(PAGE_HEIGHT)
     window.container = container
 
-    frame:SetScript("OnShow", function() window:Select(window.selected) end)
+    frame:SetScript("OnShow", function()
+        window:Select(window.selected)
+        window:ShareController()
+    end)
+    frame:SetScript("OnHide", function()
+        -- In combat it has given the controller back already.
+        if not InCombatLockdown() then window:SetController(false) end
+    end)
+    -- Forever's controller navigation calls it when the window gets the controller.
+    function frame.OnSmartNavFocus() window:ScrollWithStick() end
+    ns.OnControllerUIChange(function() window:ShareController() end)
+    -- Sent just before the game starts to refuse addons in combat. Kept through combat, the controller
+    -- couldn't be given back when the window closes, and the D-pad would stay off the action bars.
+    function window.onRestriction(_, restriction, state)
+        if restriction ~= Enum.AddOnRestrictionType.Combat then return end
+        if state ~= Enum.AddOnRestrictionState.Activating then return end
+        window:SetController(false)
+        window:ShareController()
+    end
     return window
+end
+
+-- Joins the game's windows that have the controller, so its cursor gets into ours, or leaves them. The
+-- game only does it itself for windows opened with ShowUIPanel.
+function Window:SetController(has)
+    local manager = GamepadMode and GamepadMode.FrameControlsManager
+    if not (manager and manager.FrameShown and manager.FrameHidden) or has == (self.hasController or false) then
+        return
+    end
+    self.hasController = has
+    if has then
+        ns.Events:On("ADDON_RESTRICTION_STATE_CHANGED", self.onRestriction)
+        manager:FrameShown(self.frame)
+    else
+        ns.Events:Off("ADDON_RESTRICTION_STATE_CHANGED", self.onRestriction)
+        manager:FrameHidden(self.frame)
+    end
+end
+
+-- Has the controller while the window is open in Forever's controller interface, out of combat.
+function Window:ShareController()
+    ns.Later("settingsWindowController", function()
+        self:SetController(self.frame:IsShown() and ns.IsControllerUI())
+    end)
 end
 
 -- A group's header at the end of the list: the pages added after it are the group's. A header's
@@ -121,7 +163,10 @@ function Window:Add(key, title, page)
     button.label:SetJustifyH("LEFT")
     button.label:SetText(title)
     button:SetScript("OnClick", function()
-        if self.selected == key then return end
+        if self.selected == key then
+            page:ScrollToTop()
+            return
+        end
         if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) end
         self:Select(key)
     end)
@@ -143,7 +188,8 @@ function Window:Add(key, title, page)
     self.selected = self.selected or key
 end
 
--- Shows a page (by its key; the first one for an unknown key), up to date, and lights its button.
+-- Shows a page (by its key; the first one for an unknown key) from its top, up to date, and lights its
+-- button.
 function Window:Select(key)
     if not self.pages[key] then key = self.order[1] end
     if not key then return end
@@ -156,7 +202,19 @@ function Window:Select(key)
     end
     local page = self.pages[key]
     page.frame:Show()
+    page:ScrollToTop()
     page:Refresh()
+    self:ScrollWithStick()
+end
+
+-- Tells Forever's controller navigation to scroll the shown page with the right stick (none for a page
+-- that doesn't scroll), as the game's windows do. It ignores a window that doesn't have the controller
+-- and refuses addons in combat, so it waits for combat to end.
+function Window:ScrollWithStick()
+    if not (SmartNavigation and SmartNavigation.SetScrollFrameForFrame and ns.IsControllerUI()) then return end
+    ns.Later("settingsWindowStick", function()
+        SmartNavigation:SetScrollFrameForFrame(self.frame, self.pages[self.selected].scroll)
+    end)
 end
 
 -- key: the page to show (else the one it was on).
