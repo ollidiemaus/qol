@@ -81,7 +81,10 @@ settings are open, and closing our window is a plain `Hide` of a frame of ours.
   three (`Options_CategoryHeader_1` to `_3`, one after the other, each on a sublevel of its own so a
   later one goes over an earlier one's tail), then a button per page, 175×20, 2 apart, its name at
   36: gold (`GameFontNormal`), white on `Options_List_Active` when selected, `Options_List_Hover`
-  under the mouse; 18 between a group's last button and the next header. A group none of whose pages
+  under the mouse; 10 between a group's last button and the next header. The game's list leaves 18
+  there, which put Forever's last page over the window's bottom edge: with all of Forever's pages the
+  list now ends at 594 of its 601. It doesn't scroll; a settings spec fails when a new page makes it
+  too long, and that is when to let it. A group none of whose pages
   the client offers gets no header. A click selects with the game's sound.
 - One page is shown at a time; the window refreshes it when it shows it (a selection, or the window
   opening on the page it was on), and a page follows `Options:Watch` while visible.

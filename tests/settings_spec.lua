@@ -174,9 +174,12 @@ describe("settings pages", function()
         T.truthy(atlases.Options_CategoryHeader_1, "the list's header")
     end)
 
-    it("heads each group with the game's category header, its pages below it, in the game's list spacing", function()
-        local ns = start()
+    it("heads each group with the game's category header, its pages below it, and fits all of Forever's pages", function()
+        local ns = start(nil, true)
         local window = ns.SettingsPanel.window
+        for _, key in ipairs({ "controller", "backButtons", "cooldownManager", "groupFrames", "advanced" }) do
+            T.truthy(window.buttons[key], key .. " is in the list")
+        end
         local arts, last = {}, nil
         for _, entry in ipairs(window.entries) do
             local top
@@ -184,8 +187,7 @@ describe("settings pages", function()
                 top = -entry.header:PointFor("TOPLEFT")[5]
                 arts[#arts + 1] = entry.header:GetAtlas()
                 T.eq(entry.label:GetFontObject(), "GameFontHighlightMedium")
-                -- The game's list leaves a spacer of 18 between groups.
-                if last then T.eq(top, last + 2 + 18, entry.label:GetText() .. " after a spacer") end
+                if last then T.eq(top, last + 2 + 10, entry.label:GetText() .. " after a spacer") end
                 last = top + 30
             else
                 top = -window.buttons[entry.key]:PointFor("TOPLEFT")[5]
