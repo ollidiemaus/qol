@@ -133,8 +133,40 @@ or an option in the title bar instead of the Defaults button (`"title"`, the Rin
 with the rings' editor below it, and the Click casting page's, with the bindings' editor), each an option's name with a control from the game's own
 templates (`SettingsCheckboxTemplate`, `WowStyle2DropdownTemplate`,
 `MinimalSliderWithSteppersTemplate`, `ColorSwatchTemplate` opening `ColorPickerFrame`,
-`InputBoxTemplate` for a name), so they look like the game's pages and fit without scrolling
-(`SettingsPage.MAX_HEIGHT`, checked by the tests). Every input box (a text row's, a slider's with
+`InputBoxTemplate` for a name), so they look like the game's pages. A page's own rows
+fit without scrolling (`SettingsPage.MAX_HEIGHT`, checked by the tests with the player's lists empty):
+scrolling is only for the lists the player makes longer (reminders, tracked buffs, the Junk list,
+the addon buttons).
+
+Everything below a page's title is in a body inside a `ScrollFrame` (`bodyOf` in
+`UI/SettingsPage.lua`), made with the first row below the title, so the Ring and Click casting pages,
+whose editors fill the page, have none. The title, its divider, the Defaults button and title bar rows
+stay outside it.
+- It's a real `ScrollFrame` (`ScrollFrameTemplate`, on every client) because Forever's controller
+  navigation knows that type (`Blizzard_GamepadSmartNavigation`, from the source): the cursor takes
+  only buttons whose middle is in its view, and moving to one centers it, so the rows further down
+  come up. The right stick scrolls only the scroll frame set for the window that has the controller
+  (`SmartNavigation:SetScrollFrameForFrame`, as the game's mail and quest windows do), so
+  `Window:ScrollWithStick` sets the shown page's, on each selection and when the window gets the
+  controller (`OnSmartNavFocus`), out of combat only, as the call is refused in it.
+- From the source, a window gets the controller through `ShowUIPanel` or
+  `GamepadMode.FrameControlsManager:FrameShown`. Ours calls neither, so without more the cursor and the
+  stick wouldn't reach it. Not settled in game yet. Joining has a price: `ns.ControllerWindowOpen` is
+  true then, so the back buttons and rings would take changes only once the window closes.
+- A table's frame is only its captions' line, with the lines hanging below it: it takes drops
+  (`OnMouseUp`), which makes it a button for the cursor, and around the whole table it would be the
+  one nearest the middle while the stick scrolls.
+- The scroll bar is the template's: `MinimalScrollBar` on Forever and retail (which the cursor
+  ignores), `WowClassicScrollBar` on Classic Era. `SetHideIfUnscrollable` shows it only while there
+  is something to scroll. It sits in the margin right of the rows, so no page gives up width for it;
+  Classic Era's is wider (25) and reaches over the inner frame's right edge.
+- The body is as high as what shows (`Page:FitBody`, after each refresh): the lines a table keeps for
+  entries since removed don't count when the table ends the page, which every list's does. The
+  scroll range can come from the frames in the body too, so a hidden line has no anchors.
+- Picking a page in the list, or opening the window, puts it at its top. A refresh keeps the place,
+  moved up only as far as the page got shorter.
+
+Every input box (a text row's, a slider's with
 `textBox`) is built by one helper and behaves the same: what's typed is set when the box loses the
 keyboard (Enter, Tab, a click elsewhere), and then, and on Escape, the box shows what the row has
 again; Tab goes on to the page's next box through the template's own `nextEditBox` and
@@ -171,7 +203,8 @@ it as one; the mouse over a cell or the name lights the whole line. A cell or a 
 `shown` check, which Refresh applies: a cell that doesn't apply is hidden (the offsets and font size
 of a hidden element), and an extra line (indented, in the names' column) is there only while it
 applies (Hide its frame while the zone text is at its default spot, Show while FPS and ping is
-shown). The table keeps room for all its lines, so the page doesn't move, and stacks those shown.
+shown). The page keeps room for all of a table's lines, so what's below it doesn't move, and the table
+stacks those shown.
 
 A table can also hold a list that changes, as the reminders table holds the player's own: a cell can
 be an X (`remove`, Forever's `common-icon-redx`, as its character creation has it) and its checkbox

@@ -248,4 +248,4 @@ which take the mouse themselves) and `point = "TOPLEFT"`, so its top-left corner
 The settings are a page of their own after the Minimap page: the section and a list of a line per
 button don't fit below the minimap's table in the 600 (the Minimap page alone would be 678 high).
 The list's lines are made as buttons appear and reused, like the Junk list's; the page has room for
-about a dozen before it would scroll.
+about a dozen before it scrolls.

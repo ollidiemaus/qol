@@ -2,17 +2,18 @@ local _, ns = ...
 local L = ns.L
 local Options = ns.Options
 
--- A page of the settings window (UI/SettingsWindow.lua) with the options in two columns, so a page
--- fits without scrolling, or in rows across the whole page ("wide", for sliders). It looks like the
--- game's own settings pages: the title with a Defaults button, section headers, and each option as
--- its name with a checkbox, a dropdown, a slider, a color swatch or a text box, from the game's own
--- templates, a key binding's two keys, as in the game's Key Bindings, or a button that opens
--- something. A few lines of text can say what a page's options are for. Every name uses the same
--- font; an option that belongs to another one sits indented below it and is greyed out while it
--- can't apply. A page that is one thing of its own below its title (the rings' editor) can have its
--- switch in the title bar instead of the Defaults button ("title"). A table across the page sets the
--- same few things for each of a list of things (the minimap's elements, the action bars): a line
--- each, a column for each thing it sets, with checkboxes, dropdowns and number boxes with arrows.
+-- A page of the settings window (UI/SettingsWindow.lua) with the options in two columns, or in rows
+-- across the whole page ("wide", for sliders). It looks like the game's own settings pages: the
+-- title with a Defaults button, section headers, and each option as its name with a checkbox, a
+-- dropdown, a slider, a color swatch or a text box, from the game's own templates, a key binding's
+-- two keys, as in the game's Key Bindings, or a button that opens something. A few lines of text can
+-- say what a page's options are for. Every name uses the same font; an option that belongs to
+-- another one sits indented below it and is greyed out while it can't apply. A page that is one
+-- thing of its own below its title (the rings' editor) can have its switch in the title bar instead
+-- of the Defaults button ("title"). A table across the page sets the same few things for each of a
+-- list of things (the minimap's elements, the action bars): a line each, a column for each thing it
+-- sets, with checkboxes, dropdowns and number boxes with arrows. A page's own rows fit the window;
+-- what's below the title scrolls once a list the player adds to (a table's lines) makes it too long.
 --
 -- A row with a value (all but a key binding and a button) gets, sets and resets it with functions
 -- of its own, so the page and its Defaults button needn't know where the value is kept. An option's
@@ -53,7 +54,9 @@ local RESET_WIDTH = 96   -- a row's Reset button, at the end of a wide row (as w
 local TEXT_WIDTH, TEXT_HEIGHT = 160, 20
 local TEXT_TOP = 12      -- above a paragraph, between it and the title's divider
 local CONFIRM_SECONDS = 3
--- The room the settings window gives a page (as the game's settings do), checked by the tests.
+local SCROLL_BAR_X, SCROLL_BAR_Y = -7, -2 -- the scroll bar, in the margin right of the rows
+-- The room the settings window gives a page (as the game's settings do): its rows have to fit, but for
+-- the lines the player adds, checked by the tests.
 Page.MAX_HEIGHT = 600
 -- Where the rows start, below the title and its divider.
 Page.TOP = TOP
@@ -95,7 +98,7 @@ function Page.New(title, options)
     local frame = CreateFrame("Frame")
     frame:Hide()
     local page = setmetatable({ title = title, frame = frame, controls = {}, headers = {}, texts = {}, keys = {},
-        tables = {}, y = { left = TOP, right = TOP } }, Page)
+        tables = {}, y = { left = 0, right = 0 } }, Page)
 
     local titleText = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightHuge")
     titleText:SetPoint("TOPLEFT", frame, "TOPLEFT", 7, -22)
@@ -206,17 +209,68 @@ function Page:Refresh()
         end
     end
     for _, settingsTable in ipairs(self.tables) do settingsTable:Layout() end
+    self:FitBody()
 end
 
--- How far down the columns reach.
+-- How far down the columns reach in the body. page.y holds it for each column.
+local function bodyBottom(page)
+    return math.max(page.y.left, page.y.right)
+end
+
+-- How far down the page reaches, with the room its tables keep for lines that don't show.
 function Page:Height()
-    return math.max(self.y.left, self.y.right)
+    return TOP + bodyBottom(self)
 end
 
 -- Lets both columns go on at the same height (for sections that belong side by side).
 function Page:Align()
-    local y = self:Height()
+    local y = bodyBottom(self)
     self.y.left, self.y.right = y, y
+end
+
+------------------------------------------------------------------------------------------------
+-- The body: everything below the title, in a scroll frame. It's a real ScrollFrame because Forever's
+-- controller navigation scrolls one with the right stick (the window tells it which) and its cursor
+-- keeps to the rows in view. A page without rows below its title (the rings' and the bindings'
+-- editors) has none.
+
+local function bodyOf(page)
+    if page.body then return page.body end
+    local Window, frame = ns.SettingsWindow, page.frame
+    local scroll = CreateFrame("ScrollFrame", nil, frame, "ScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -TOP)
+    scroll:SetSize(Window.PAGE_WIDTH, Window.PAGE_HEIGHT - TOP)
+    -- The flavor's own scroll bar, from the template.
+    local bar = scroll.ScrollBar
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", SCROLL_BAR_X, SCROLL_BAR_Y)
+    bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", SCROLL_BAR_X, -SCROLL_BAR_Y)
+    bar:SetHideIfUnscrollable(true)
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(Window.PAGE_WIDTH, 1)
+    scroll:SetScrollChild(body)
+    scroll:EnableMouseWheel(true)
+    -- Over the title too.
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function(_, delta) scroll:GetScript("OnMouseWheel")(scroll, delta) end)
+    page.scroll, page.body = scroll, body
+    return body
+end
+
+-- Makes the body as high as what it shows: without the room a table at its end keeps for lines that
+-- don't show. The page stays where it was scrolled to, moved up only as far as it got shorter.
+function Page:FitBody()
+    if not self.body then return end
+    local height, last = bodyBottom(self), self.tables[#self.tables]
+    if last and last.bottom == height then height = last.shownBottom end
+    self.body:SetHeight(height)
+    self.scroll:UpdateScrollChildRect()
+    local furthest = math.max(0, height - self.scroll:GetHeight())
+    if self.scroll:GetVerticalScroll() > furthest then self.scroll:SetVerticalScroll(furthest) end
+end
+
+function Page:ScrollToTop()
+    if self.scroll then self.scroll:SetVerticalScroll(0) end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -225,8 +279,8 @@ end
 -- column: "left", "right", "wide" (across both, below what either holds so far) or "title" (in the
 -- title bar).
 local function newRow(page, column, height)
-    local row = CreateFrame("Frame", nil, page.frame)
     if column == "title" then
+        local row = CreateFrame("Frame", nil, page.frame)
         -- In the title bar, where the other pages have their Defaults button; the rows below don't move.
         -- A second one goes to the left of the first.
         local right = TITLE_ROW_RIGHT + (page.titleRows or 0) * TITLE_ROW_WIDTH
@@ -235,21 +289,23 @@ local function newRow(page, column, height)
         row:SetSize(TITLE_ROW_WIDTH, height)
         return row
     end
+    local body = bodyOf(page)
+    local row = CreateFrame("Frame", nil, body)
     if column == "wide" then
-        local y = page:Height()
-        row:SetPoint("TOPLEFT", page.frame, "TOPLEFT", MARGIN, -y)
-        row:SetPoint("TOPRIGHT", page.frame, "TOPRIGHT", -MARGIN, -y)
+        local y = bodyBottom(page)
+        row:SetPoint("TOPLEFT", body, "TOPLEFT", MARGIN, -y)
+        row:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MARGIN, -y)
         row:SetHeight(height)
         page.y.left, page.y.right = y + height, y + height
         return row
     end
     local y = page.y[column]
     if column == "left" then
-        row:SetPoint("TOPLEFT", page.frame, "TOPLEFT", MARGIN, -y)
-        row:SetPoint("TOPRIGHT", page.frame, "TOP", -GUTTER / 2, -y)
+        row:SetPoint("TOPLEFT", body, "TOPLEFT", MARGIN, -y)
+        row:SetPoint("TOPRIGHT", body, "TOP", -GUTTER / 2, -y)
     else
-        row:SetPoint("TOPLEFT", page.frame, "TOP", GUTTER / 2, -y)
-        row:SetPoint("TOPRIGHT", page.frame, "TOPRIGHT", -MARGIN, -y)
+        row:SetPoint("TOPLEFT", body, "TOP", GUTTER / 2, -y)
+        row:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MARGIN, -y)
     end
     row:SetHeight(height)
     page.y[column] = y + height
@@ -259,9 +315,9 @@ end
 -- Leaves SECTION_GAP free in a column (in "wide", below both) that already has rows.
 local function sectionGap(page, column)
     if column == "wide" then
-        local y = page:Height()
-        if y > TOP then page.y.left, page.y.right = y + SECTION_GAP, y + SECTION_GAP end
-    elseif page.y[column] and page.y[column] > TOP then
+        local y = bodyBottom(page)
+        if y > 0 then page.y.left, page.y.right = y + SECTION_GAP, y + SECTION_GAP end
+    elseif page.y[column] and page.y[column] > 0 then
         page.y[column] = page.y[column] + SECTION_GAP
     end
 end
@@ -643,8 +699,8 @@ end
 -- each of the others a control or nothing. A cell can show only while it applies (an element's font
 -- size while the element isn't hidden), and so can a whole line: an extra line, indented below the
 -- line it belongs to, with a control of its own. Lines that don't show leave no gap: the lines below
--- move up, each time the page refreshes. The table keeps the room of all its lines, so that what's
--- below it on the page stays put. Every name fits its column on one line: what more there is to say
+-- move up, each time the page refreshes. The page keeps the room of all its lines, so that what's
+-- below the table stays put. Every name fits its column on one line: what more there is to say
 -- goes in the tooltip, the name's for its line and a caption's for its column.
 
 local Table = {}
@@ -661,8 +717,12 @@ function Page:Table(columns, title, joined, onDrop)
         sectionGap(self, "wide")
     end
     local frame = newRow(self, "wide", ROW_HEIGHT)
-    local settingsTable = setmetatable({ page = self, frame = frame, top = self:Height() - ROW_HEIGHT, columns = {},
-        captions = {}, lines = {}, onDrop = onDrop }, Table)
+    -- frame: the captions' line; the lines hang below it, outside its rectangle, as the controller's
+    -- cursor would stop on a frame around them all (it takes drops). top, bottom: where the table is in
+    -- the page's body, with the room it keeps; shownBottom: where the lines that show end.
+    local bottom = bodyBottom(self)
+    local settingsTable = setmetatable({ page = self, frame = frame, top = bottom - ROW_HEIGHT, bottom = bottom,
+        shownBottom = bottom, columns = {}, captions = {}, lines = {}, onDrop = onDrop }, Table)
     settingsTable:TakeDrops(frame)
     local others = 0
     for index = 2, #columns do others = others + CELL_GAP + columns[index].width end
@@ -812,9 +872,8 @@ function Table:Line(label, tooltip, cells, options)
         if cells[column] then line.cells[column] = newCell(self, line, column, cells[column]) end
     end
     self.lines[#self.lines + 1] = line
-    local bottom = self.top + ROW_HEIGHT * (#self.lines + 1)
-    self.frame:SetHeight(bottom - self.top)
-    self.page.y.left, self.page.y.right = bottom, bottom
+    self.bottom = self.top + ROW_HEIGHT * (#self.lines + 1)
+    self.page.y.left, self.page.y.right = self.bottom, self.bottom
     self:Layout()
     return line
 end
@@ -828,8 +887,8 @@ function Table:Layout()
     local function stack(line)
         local shown = line.shown == nil or line.shown() == true
         line.frame:SetShown(shown)
-        if not shown then return end
         line.frame:ClearAllPoints()
+        if not shown then return end
         line.frame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -y)
         line.frame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -y)
         y = y + ROW_HEIGHT
@@ -848,6 +907,7 @@ function Table:Layout()
     for _, line in ipairs(self.lines) do
         if line.footer then stack(line) end
     end
+    self.shownBottom = self.top + y
 end
 
 ------------------------------------------------------------------------------------------------
@@ -1038,7 +1098,7 @@ end
 function Page:Text(column, text, options)
     local width = ns.SettingsWindow.PAGE_WIDTH - 2 * MARGIN
     if column ~= "wide" then width = (width - GUTTER) / 2 end
-    local paragraph = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local paragraph = bodyOf(self):CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     paragraph:SetWidth(width - LABEL_X)
     paragraph:SetJustifyH("LEFT")
     paragraph:SetText(text)

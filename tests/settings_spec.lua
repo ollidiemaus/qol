@@ -393,7 +393,7 @@ describe("settings pages", function()
     it("has a Hide rows table on top, a line per hide condition and a column per row", function()
         local ns = start(nil, true)
         local page = pages(ns).cooldownManager
-        T.eq(-page.tables[HIDE_ROWS].frame:PointFor("TOPLEFT")[5], ns.SettingsPage.TOP, "first on the page")
+        T.eq(-page.tables[HIDE_ROWS].frame:PointFor("TOPLEFT")[5], 0, "first below the title")
         T.same(tableRows(page, HIDE_ROWS), { "Hide rows | Essential | Utility | Buffs | Bars",
             "While resting | checkbox | checkbox | checkbox | checkbox",
             "While mounted | checkbox | checkbox | checkbox | checkbox",
@@ -1002,17 +1002,148 @@ describe("settings pages", function()
         T.eq(text.column, "wide")
         T.eq(text.string:GetText(), ns.L.MAIL_INTRO)
         T.eq(text.string:GetWidth(), ns.SettingsWindow.PAGE_WIDTH - 2 * 8 - 7, "the page less its margins")
-        local bottom = ns.SettingsPage.TOP + 12 + text.string:GetStringHeight()
+        local bottom = 12 + text.string:GetStringHeight()
         T.truthy(text.string:GetStringHeight() > 12, "more than one line")
         local first = control(ns, "mailBookmark1").row:PointFor("TOPLEFT")
         T.truthy(-first[5] >= bottom + 36, "the first bookmark is below the text and the section's title")
     end)
 
-    it("fits every page without scrolling", function()
+    it("fits every page without scrolling while the player's lists are empty, and shows no scroll bar", function()
         local ns = start(nil, true)
         for name, page in pairs(pages(ns)) do
             T.truthy(page:Height() <= ns.SettingsPage.MAX_HEIGHT, name .. " is " .. page:Height() .. " high")
+            show(page)
+            if page.scroll then T.falsy(page.scroll.ScrollBar:IsShown(), name .. " has no scroll bar") end
         end
+        T.eq(pages(ns).ring.scroll, nil, "the rings' editor fills its page")
+        T.eq(pages(ns).clickCast.scroll, nil, "and the bindings' editor its")
+    end)
+
+    -- Drops spells on a page's index-th table until it has count more lines, each a spell of its own.
+    local function dropSpells(page, index, count)
+        local state = Stubs.state()
+        for spell = 900001, 900000 + count do
+            state.spells[spell] = { name = "Spell " .. spell, texture = 136078, subtext = "Rank 1" }
+            state.cursorInfo = { "spell", 1, "spell", spell, spell }
+            page.tables[index].frame:RunScript("OnReceiveDrag")
+        end
+    end
+
+    -- Whether a table's line is wholly in what the page shows of itself.
+    local function inView(page, index, name)
+        local top = page.tables[index].top + lineTop(page, name, index) - page.scroll:GetVerticalScroll()
+        return top >= 0 and top + 26 <= page.scroll:GetHeight()
+    end
+
+    local DROP_LINE = "Drag a spell here from your spellbook"
+
+    for _, case in ipairs({ { key = "cooldownManager", index = REMINDERS }, { key = "groupFrames", index = 1 } }) do
+        it("scrolls the " .. case.key .. " page to its last line once the player's list is too long", function()
+            local ns = start(nil, true)
+            local page, index = pages(ns)[case.key], case.index
+            show(page)
+            T.truthy(inView(page, index, DROP_LINE))
+            dropSpells(page, index, 20)
+            T.truthy(page.scroll.ScrollBar:IsShown(), "adding lines brings the scroll bar")
+            T.eq(page.scroll:GetVerticalScroll(), 0)
+            T.falsy(inView(page, index, DROP_LINE))
+            Stubs.Hover(page.tables[index].lines[1].frame)
+            for _ = 1, 40 do Stubs.TurnWheel(-1) end
+            T.truthy(inView(page, index, DROP_LINE), "the wheel over a row goes down to the last line")
+            T.eq(page.scroll:GetVerticalScroll(), page.scroll:GetVerticalScrollRange())
+            T.eq(page.defaultsButton:GetParent(), page.frame, "Defaults stays in place")
+            Stubs.Hover(page.frame)
+            Stubs.TurnWheel(1)
+            T.truthy(page.scroll:GetVerticalScroll() < page.scroll:GetVerticalScrollRange(), "over the title too")
+        end)
+    end
+
+    it("keeps a scrolled page's place on a change, and puts it back at its top when picked in the list", function()
+        local ns = start(nil, true)
+        local page, window = pages(ns).groupFrames, ns.SettingsPanel.window
+        show(page)
+        dropSpells(page, 1, 20)
+        page.scroll:SetVerticalScroll(50)
+        control(ns, "groupFrameBuffs").widget:Click()
+        T.eq(page.scroll:GetVerticalScroll(), 50)
+        window.buttons.groupFrames:Click()
+        T.eq(page.scroll:GetVerticalScroll(), 0, "also when it's the page shown")
+        page.scroll:SetVerticalScroll(50)
+        window.buttons.automation:Click()
+        window.buttons.groupFrames:Click()
+        T.eq(page.scroll:GetVerticalScroll(), 0)
+    end)
+
+    it("scrolls back only as far as needed when lines go, and to the top without a bar once the page fits", function()
+        local ns = start(nil, true)
+        local page = pages(ns).groupFrames
+        show(page)
+        dropSpells(page, 1, 20)
+        local function removeFirst()
+            for _, line in ipairs(page.tables[1].lines) do
+                if line.cells[5] and line.frame:IsShown() then return line.cells[5].widget:Click() end
+            end
+        end
+        local range = page.scroll:GetVerticalScrollRange()
+        page.scroll:SetVerticalScroll(range)
+        removeFirst()
+        T.eq(page.scroll:GetVerticalScrollRange(), range - 26, "a line less, though its frames stay")
+        T.eq(page.scroll:GetVerticalScroll(), range - 26)
+        for _ = 1, 19 do removeFirst() end
+        T.falsy(page.scroll.ScrollBar:IsShown())
+        T.eq(page.scroll:GetVerticalScroll(), 0)
+    end)
+
+    it("takes a spell dropped while the page is scrolled, and stays there", function()
+        local ns = start(nil, true)
+        local page = pages(ns).groupFrames
+        show(page)
+        dropSpells(page, 1, 20)
+        page.scroll:SetVerticalScroll(page.scroll:GetVerticalScrollRange())
+        local state, at = Stubs.state(), page.scroll:GetVerticalScroll()
+        state.spells[900100] = { name = "One more", texture = 136078, subtext = "Rank 1" }
+        state.cursorInfo = { "spell", 1, "spell", 900100, 900100 }
+        page.tables[1].lines[1].frame:RunScript("OnReceiveDrag")
+        T.truthy(lineTop(page, "One more"))
+        T.eq(page.scroll:GetVerticalScroll(), at)
+    end)
+
+    it("has the controller's right stick scroll the page shown, out of combat only", function()
+        local ns = start(nil, true)
+        local scrolled = {}
+        _G.SmartNavigation = { SetScrollFrameForFrame = function(_, frame, scroll)
+            T.falsy(Stubs.state().combat, "refused in combat")
+            scrolled[frame] = scroll
+        end }
+        show(pages(ns).groupFrames)
+        Stubs.RunTimers()
+        T.eq(scrolled[QoLSettings], nil, "not with keyboard and mouse")
+        Stubs.SetControllerUI(true)
+        QoLSettings.OnSmartNavFocus(QoLSettings)
+        Stubs.RunTimers()
+        T.eq(scrolled[QoLSettings], pages(ns).groupFrames.scroll, "once the window gets the controller")
+        show(pages(ns).ring)
+        Stubs.RunTimers()
+        T.eq(scrolled[QoLSettings], nil, "the rings' editor doesn't scroll")
+        Stubs.SetCombat(true)
+        show(pages(ns).cooldownManager)
+        Stubs.RunTimers()
+        T.eq(scrolled[QoLSettings], nil)
+        Stubs.SetCombat(false)
+        Stubs.RunTimers()
+        T.eq(scrolled[QoLSettings], pages(ns).cooldownManager.scroll)
+        _G.SmartNavigation = nil
+    end)
+
+    it("shows a spell added in combat, and the scroll bar with it, once combat ends", function()
+        local ns = start(nil, true)
+        local page = pages(ns).groupFrames
+        show(page)
+        Stubs.SetCombat(true)
+        dropSpells(page, 1, 20)
+        T.falsy(page.scroll.ScrollBar:IsShown())
+        Stubs.SetCombat(false)
+        T.truthy(page.scroll.ScrollBar:IsShown())
     end)
 
     it("has one control for every option", function()

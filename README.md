@@ -695,8 +695,9 @@ On Classic Era the pages leave out what it doesn't have: Sort on open, mana in b
 form, guild bank repairs, the addon compartment's place, the calendar button and the player
 coordinates. Junk selling and repairs with your own gold work as everywhere.
 
-Every page fits without scrolling, most in two columns, and every option's name fits on one line,
-in English and German; point at it for the whole story. With a controller, the
+Most pages have two columns and fit the window; one with a long list (your reminders, tracked
+buffs or junk, or the addon buttons) scrolls, with the mouse wheel or its scroll bar. Every option's
+name fits on one line, in English and German; point at it for the whole story. With a controller, the
 arrows next to a viewport margin move it one pixel per press. In Forever's controller interface a
 dropdown doesn't open its list: each press (or click) switches it to the next choice, as the game
 froze when its options closed after one of these lists had been opened there. Changes apply right

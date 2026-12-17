@@ -85,6 +85,8 @@ function Window.New()
     window.container = container
 
     frame:SetScript("OnShow", function() window:Select(window.selected) end)
+    -- Forever's controller navigation calls it when the window gets the controller.
+    function frame.OnSmartNavFocus() window:ScrollWithStick() end
     return window
 end
 
@@ -121,7 +123,10 @@ function Window:Add(key, title, page)
     button.label:SetJustifyH("LEFT")
     button.label:SetText(title)
     button:SetScript("OnClick", function()
-        if self.selected == key then return end
+        if self.selected == key then
+            page:ScrollToTop()
+            return
+        end
         if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) end
         self:Select(key)
     end)
@@ -143,7 +148,8 @@ function Window:Add(key, title, page)
     self.selected = self.selected or key
 end
 
--- Shows a page (by its key; the first one for an unknown key), up to date, and lights its button.
+-- Shows a page (by its key; the first one for an unknown key) from its top, up to date, and lights its
+-- button.
 function Window:Select(key)
     if not self.pages[key] then key = self.order[1] end
     if not key then return end
@@ -156,7 +162,19 @@ function Window:Select(key)
     end
     local page = self.pages[key]
     page.frame:Show()
+    page:ScrollToTop()
     page:Refresh()
+    self:ScrollWithStick()
+end
+
+-- Tells Forever's controller navigation to scroll the shown page with the right stick (none for a page
+-- that doesn't scroll), as the game's windows do. It ignores a window that doesn't have the controller
+-- and refuses addons in combat, so it waits for combat to end.
+function Window:ScrollWithStick()
+    if not (SmartNavigation and SmartNavigation.SetScrollFrameForFrame and ns.IsControllerUI()) then return end
+    ns.Later("settingsWindowStick", function()
+        SmartNavigation:SetScrollFrameForFrame(self.frame, self.pages[self.selected].scroll)
+    end)
 end
 
 -- key: the page to show (else the one it was on).
